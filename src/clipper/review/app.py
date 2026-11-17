@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from clipper.postprocess.job import apply_caption_edits, read_meta, write_meta
+from clipper.postprocess.job import LAYOUTS, apply_caption_edits, apply_edits, read_meta, write_meta
 
 
 class Approve(BaseModel):
@@ -26,6 +26,26 @@ class Approve(BaseModel):
 
 class CaptionEdit(BaseModel):
     linhas: list[str]
+
+
+class ClipEdit(BaseModel):
+    """Editor (spec 002, FR-032). Só o que vier preenchido muda."""
+    inicio: float | None = None
+    fim: float | None = None
+    gancho: str | None = None
+    linhas: list[str] | None = None
+    layout: str | None = None
+    emojis: bool | None = None
+    pausas: bool | None = None
+
+
+def _run_edit(mp4: Path, edits: dict) -> None:
+    try:
+        apply_edits(mp4, edits)
+    except Exception as e:  # noqa: BLE001 — o cartão não pode ficar preso em "renderizando"
+        m = read_meta(mp4)
+        m.update({"estado": "erro", "erro": f"edição falhou: {e}"[:400]})
+        write_meta(mp4, m)
 
 
 def _safe(name: str) -> str:
@@ -82,6 +102,8 @@ def create_app(data_dir: Path) -> FastAPI:
         clips = all_clips()
         if estado == "pendentes":
             clips = [c for c in clips if not c.get("decisao")]
+            # prontos primeiro, pela nota de viralidade; depois os que ainda estão sendo feitos
+            clips.sort(key=lambda c: (c.get("estado") != "pronto", -(c.get("nota_viral") or 0), -c["_mtime"]))
         return clips
 
     @app.get("/media/{clip_id:path}")
@@ -131,6 +153,34 @@ def create_app(data_dir: Path) -> FastAPI:
                          name="legenda-editada").start()
         return {"ok": True, "linhas": len(linhas)}
 
+    @app.post("/api/clips/{clip_id:path}/editar", status_code=202)
+    def edit_clip(clip_id: str, body: ClipEdit) -> dict:
+        """Refaz o vertical com as escolhas do editor, em segundo plano."""
+        mp4 = find(clip_id)
+        m = read_meta(mp4)
+        if m.get("decisao"):
+            raise HTTPException(409, f"já {m['decisao']}")
+        if m.get("estado") not in ("pronto", "erro"):
+            raise HTTPException(409, "espere o vertical atual terminar")
+        edits = {k: v for k, v in body.model_dump().items() if v is not None}
+        if not edits:
+            raise HTTPException(422, "nada para mudar")
+        if "layout" in edits and edits["layout"] not in LAYOUTS:
+            raise HTTPException(422, f"layout deve ser um de {', '.join(LAYOUTS)}")
+        plano = m.get("plano") or {}
+        ini = edits.get("inicio", plano.get("inicio", 0.0))
+        fim = edits.get("fim", plano.get("fim", m.get("duracao_original_s") or 1e9))
+        if fim - ini < 1.0:
+            raise HTTPException(422, "o fim precisa ser pelo menos 1 s depois do início")
+        if "linhas" in edits:
+            edits["linhas"] = [ln.strip()[:120] for ln in edits["linhas"] if ln.strip()][:200]
+        if "gancho" in edits:
+            edits["gancho"] = edits["gancho"].strip()[:80]
+        m["estado"] = "renderizando"
+        write_meta(mp4, m)
+        threading.Thread(target=_run_edit, args=(mp4, edits), daemon=True, name="edicao").start()
+        return {"ok": True, "mudou": sorted(edits)}
+
     @app.post("/api/clips/{clip_id:path}/descartar")
     def reject(clip_id: str) -> dict:
         mp4 = find(clip_id)
@@ -148,27 +198,32 @@ def create_app(data_dir: Path) -> FastAPI:
     return app
 
 
-PAGE = """<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+PAGE = r"""<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
 <title>GTA6 Clipper — aprovar clipes</title>
 <style>
  body{font-family:system-ui,Segoe UI,sans-serif;background:#111;color:#eee;margin:0}
- header{padding:14px 20px;background:#1b1b1b;display:flex;gap:16px;align-items:center;position:sticky;top:0}
+ header{padding:14px 20px;background:#1b1b1b;display:flex;gap:16px;align-items:center;position:sticky;top:0;z-index:2}
  header b{font-size:18px} header span{color:#aaa;font-size:14px}
  main{display:flex;flex-wrap:wrap;gap:18px;padding:18px}
- .card{background:#1d1d1d;border-radius:12px;padding:12px;width:330px;outline:3px solid transparent}
+ .card{background:#1d1d1d;border-radius:12px;padding:12px;width:340px;outline:3px solid transparent}
  .card.sel{outline-color:#4f8cff}
  video{width:100%;border-radius:8px;background:#000;aspect-ratio:9/16}
  .meta{font-size:13px;color:#bbb;margin:8px 0}
  .badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#333;margin-right:4px}
  .auto{background:#2d4a1f}.manual{background:#4a3a1f}
- select,input{width:100%;box-sizing:border-box;background:#111;color:#eee;border:1px solid #444;border-radius:6px;
-  padding:6px;margin:4px 0}
+ .nota{font-weight:800;color:#111} .n-alta{background:#5ee07a}.n-media{background:#f2c84b}.n-baixa{background:#e57373}
+ .why{font-size:12px;color:#999;margin-top:4px}
+ select,input,textarea{width:100%;box-sizing:border-box;background:#111;color:#eee;border:1px solid #444;border-radius:6px;
+  padding:6px;margin:3px 0;font:inherit}
+ textarea{color:#ffe600;font:600 13px/1.5 system-ui;text-transform:uppercase;min-height:120px}
+ label{font-size:12px;color:#aaa;display:block;margin-top:6px}
+ .row{display:flex;gap:6px;align-items:center} .row>*{flex:1}
+ .mini{flex:0 0 auto;padding:6px 8px;background:#333;color:#ddd;border:0;border-radius:6px;cursor:pointer;font-size:12px}
+ .check{display:flex;gap:14px;font-size:13px;margin:8px 0} .check input{width:auto;margin-right:4px}
+ details{margin:6px 0;font-size:13px} summary{cursor:pointer;color:#9bb8ff;font-weight:600}
  .btns{display:flex;gap:8px;margin-top:8px} button{flex:1;padding:10px;border:0;border-radius:8px;font-weight:700;
   cursor:pointer} .ok{background:#2e7d32;color:#fff}.no{background:#6b2222;color:#fff}
- textarea{width:100%;box-sizing:border-box;background:#111;color:#ffe600;border:1px solid #444;border-radius:6px;
-  padding:6px;font:600 13px/1.5 system-ui;text-transform:uppercase;min-height:140px}
- details{margin:6px 0;font-size:13px} summary{cursor:pointer;color:#9bb8ff}
- .sec{background:#2a3550;color:#fff;margin-top:6px;width:100%}
+ .sec{background:#2a3550;color:#fff;margin-top:8px;width:100%}
  .wait{color:#e0b84f}.err{color:#ff7b7b} .empty{padding:40px;color:#888}
 </style></head><body>
 <header><b>Aprovar clipes</b><span id="count"></span>
@@ -177,13 +232,42 @@ PAGE = """<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
 <script>
 let clips=[], sel=0;
 const fmt=ms=>new Date(ms).toLocaleTimeString('pt-BR');
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const sig=l=>l.map(c=>c.id+':'+c.estado+':'+(c.render_s||'')).join();
 async function load(){
   const r=await fetch('/api/clips'); const novos=await r.json();
-  const sig=l=>l.map(c=>c.id+':'+c.estado).join();
   const editando=['TEXTAREA','INPUT','SELECT'].includes(document.activeElement?.tagName);
   /* só redesenha quando algo mudou e você não está digitando: não reinicia o vídeo nem apaga a edição */
   if(sig(clips)!==sig(novos)&&!editando){clips=novos; render()}
-  document.getElementById('count').textContent=clips.length+' pendente(s)';
+  document.getElementById('count').textContent=novos.length+' pendente(s)';
+}
+function notaBadge(c){
+  if(c.nota_viral==null) return '';
+  const n=c.nota_viral, k=n>=70?'n-alta':(n>=50?'n-media':'n-baixa');
+  return `<span class="badge nota ${k}" title="nota de viralidade">${n}</span>`;
+}
+function editor(c,i){
+  const p=c.plano||{}, dur=c.duracao_original_s||'';
+  const linhas=(c.legenda_blocos||[]).map(b=>b[2]).join('\n');
+  const lay=['auto','stack','follow','blur','center'];
+  const nomes={auto:'automático',stack:'câmera em cima, jogo embaixo',follow:'tela cheia seguindo o rosto',
+    blur:'jogo inteiro com fundo borrado',center:'centro da tela'};
+  return `<details><summary>Editar corte</summary>
+    <label>Trecho (segundos do clipe original de ${dur} s)</label>
+    <div class="row"><input id="ini${i}" type="number" step="0.1" min="0" value="${p.inicio??0}">
+      <button class="mini" onclick="marca(${i},'ini')" title="usa o ponto atual do vídeo">agora</button>
+      <input id="fim${i}" type="number" step="0.1" min="0" value="${p.fim??dur}">
+      <button class="mini" onclick="marca(${i},'fim')" title="usa o ponto atual do vídeo">agora</button></div>
+    <div class="row"><button class="mini" onclick="original(${i})">ver o clipe original</button></div>
+    <label>Gancho (aparece nos primeiros segundos; vazio = sem gancho)</label>
+    <input id="gan${i}" value="${esc(p.gancho)}" maxlength="80">
+    <label>Layout</label>
+    <select id="lay${i}">${lay.map(l=>`<option value="${l}" ${l===(p.layout||'auto')?'selected':''}>${nomes[l]}</option>`).join('')}</select>
+    <div class="check"><label><input type="checkbox" id="emo${i}" ${p.emojis!==false?'checked':''}>emojis</label>
+      <label><input type="checkbox" id="pau${i}" ${p.pausas?'checked':''}>tirar pausas</label></div>
+    <label>Legenda (uma frase por linha; mesmo número de linhas mantém os tempos)</label>
+    <textarea id="leg${i}">${esc(linhas)}</textarea>
+    <button class="sec" onclick="refazer(${i})">Refazer vídeo com estas escolhas</button></details>`;
 }
 function render(){
   const el=document.getElementById('list');
@@ -192,36 +276,52 @@ function render(){
     const pronto=c.estado==='pronto';
     const sinais=c.sinais?Object.entries(c.sinais).map(([k,v])=>k.replace('chat_velocity','chat')
       .replace('chat_reaction','reações').replace('audio_peak','volume')+' '+v.z+'σ').join(' · '):'';
-    const titulos=(c.titulos||[]).map(t=>`<option>${t.replace(/</g,'&lt;')}</option>`).join('');
+    const titulos=(c.titulos||[]).map(t=>`<option>${esc(t)}</option>`).join('');
+    const cur=c.curadoria||{};
+    const why=(cur.motivos||[]).slice(0,4).join(' · ');
     return `<div class="card ${i===sel?'sel':''}" id="c${i}">
-      ${pronto?`<video src="/media/${encodeURI(c.id)}?tipo=vertical" controls preload="metadata"></video>`:
-        `<video src="/media/${encodeURI(c.id)}?tipo=original" controls preload="metadata"></video>`}
-      <div class="meta"><span class="badge ${c.gatilho}">${c.gatilho==='auto'?'automático':'manual'}</span>
-      ${c.nota?`<span class="badge">nota ${c.nota}</span>`:''}<br><b>${c.streamer||''}</b> · ${fmt(c.inicio_ms||0)}
+      <video id="v${i}" src="/media/${encodeURI(c.id)}?tipo=${pronto?'vertical':'original'}&r=${c.render_s||0}" controls preload="metadata"></video>
+      <div class="meta">${notaBadge(c)}<span class="badge ${c.gatilho}">${c.gatilho==='auto'?'automático':'manual'}</span>
+      ${cur.fonte&&cur.fonte!=='regras'?`<span class="badge">IA: ${cur.fonte}</span>`:''}
+      <br><b>${esc(c.streamer)}</b> · ${fmt(c.inicio_ms||0)}
       ${sinais?`<br>${sinais}`:''}
-      ${pronto?'':(c.estado==='erro'?`<br><span class="err">erro: ${c.erro}</span>`:
+      ${why?`<div class="why">${esc(why)}</div>`:''}
+      ${pronto?'':(c.estado==='erro'?`<br><span class="err">erro: ${esc(c.erro)}</span>`:
         '<br><span class="wait">gerando vertical e legenda…</span>')}
-      ${c.aviso_legenda?`<br><span class="wait">${c.aviso_legenda}</span>`:''}</div>
+      ${c.aviso_legenda?`<br><span class="wait">${esc(c.aviso_legenda)}</span>`:''}</div>
       ${pronto?`<select onchange="this.nextElementSibling.value=this.value">${titulos}</select>
-      <input value="${(c.titulos||[''])[0].replace(/"/g,'&quot;')}">
-      <details><summary>Corrigir legenda${c.legenda_editada?' (já corrigida)':''}</summary>
-      <div class="meta">Uma frase por linha, na ordem em que aparecem. Mantendo o mesmo número de linhas,
-      cada uma fica no tempo original.</div>
-      <textarea id="leg${i}">${(c.legenda_blocos||[]).map(b=>b[2]).join('\\n').replace(/</g,'&lt;')}</textarea>
-      <button class="sec" onclick="fixCaptions(${i})">Refazer vídeo com esta legenda</button></details>`:''}
+      <input value="${esc((c.titulos||[''])[0])}">`:''}
+      ${pronto||c.estado==='erro'?editor(c,i):''}
       <div class="btns"><button class="ok" ${pronto?'':'disabled'} onclick="decide(${i},'aprovar')">Aprovar (A)</button>
       <button class="no" onclick="decide(${i},'descartar')">Descartar (D)</button></div></div>`}).join('');
 }
-async function fixCaptions(i){
-  const c=clips[i]; const t=document.getElementById('leg'+i); if(!c||!t) return;
-  const r=await fetch(`/api/clips/${encodeURI(c.id)}/legenda`,{method:'POST',
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({linhas:t.value.split('\\n')})});
+function original(i){const v=document.getElementById('v'+i); const c=clips[i];
+  v.dataset.orig='1'; v.src=`/media/${encodeURI(c.id)}?tipo=original`; v.play();}
+function marca(i,qual){
+  const v=document.getElementById('v'+i), c=clips[i], p=c.plano||{};
+  const t=v.dataset.orig?v.currentTime:(p.inicio||0)+v.currentTime;
+  document.getElementById(qual+i).value=t.toFixed(1);
+}
+async function refazer(i){
+  const c=clips[i]; if(!c) return; const p=c.plano||{}; const g=id=>document.getElementById(id+i);
+  const body={};
+  const ini=parseFloat(g('ini').value), fim=parseFloat(g('fim').value);
+  if(ini!==p.inicio) body.inicio=ini; if(fim!==p.fim) body.fim=fim;
+  if(g('gan').value!==(p.gancho||'')) body.gancho=g('gan').value;
+  if(g('lay').value!==(p.layout||'auto')) body.layout=g('lay').value;
+  if(g('emo').checked!==(p.emojis!==false)) body.emojis=g('emo').checked;
+  if(g('pau').checked!==!!p.pausas) body.pausas=g('pau').checked;
+  const orig=(c.legenda_blocos||[]).map(b=>b[2]).join('\n');
+  if(g('leg').value!==orig) body.linhas=g('leg').value.split('\n');
+  if(!Object.keys(body).length){alert('Nada mudou.');return}
+  const r=await fetch(`/api/clips/${encodeURI(c.id)}/editar`,{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok){alert((await r.json()).detail);return}
-  c.estado='renderizando'; render();
+  document.activeElement?.blur(); c.estado='renderizando'; render();
 }
 async function decide(i,acao){
   const c=clips[i]; if(!c) return;
-  const card=document.getElementById('c'+i); const input=card.querySelector('input');
+  const card=document.getElementById('c'+i); const input=card.querySelector('select+input');
   const opt={method:'POST',headers:{'Content-Type':'application/json'}};
   if(acao==='aprovar') opt.body=JSON.stringify({titulo:input?input.value:'clipe'});
   const r=await fetch(`/api/clips/${encodeURI(c.id)}/${acao}`,opt);

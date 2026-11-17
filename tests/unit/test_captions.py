@@ -58,7 +58,7 @@ def test_ass_has_hook_and_caption(tmp_path: Path) -> None:
     p = write_ass(tmp_path / "a.ass", WORDS, Style(), "Pricedown Black", caption_y=946,
                   hook="ele não acreditou no mapa", duration=20)
     txt = p.read_text(encoding="utf-8")
-    assert "Style: Gancho,Pricedown Black,64" in txt and ",3,16,0,5," in txt   # caixa opaca
+    assert "Style: Gancho,Pricedown Black,72" in txt and ",3,16,0,5," in txt   # caixa opaca
     assert "Dialogue: 2,0:00:00.00,0:00:03.50,Gancho" in txt and "ELE NÃO ACREDITOU NO MAPA" in txt
     assert txt.count("Style: Corte") == 1 and "\\pos(540,946)" in txt
     no_hook = write_ass(tmp_path / "b.ass", WORDS, replace(Style(), gancho=False), "X", 946, hook="oi")

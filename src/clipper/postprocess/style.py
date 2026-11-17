@@ -31,7 +31,7 @@ class Style:
     # gancho
     gancho: bool = True
     gancho_segundos: float = 3.5
-    gancho_tamanho: int = 64
+    gancho_tamanho: int = 72
     gancho_cor_texto: str = "#000000"
     gancho_cor_fundo: str = "#FFFFFF"
     gancho_y: int = 230                    # centro do gancho (de 0 a 1920)

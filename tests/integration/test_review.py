@@ -96,3 +96,53 @@ def test_page_script_is_valid_javascript(tmp_path: Path) -> None:
     js.write_text(re.search(r"<script>(.*)</script>", PAGE, re.S).group(1), encoding="utf-8")  # type: ignore[union-attr]
     r = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_edit_endpoint_validates_and_runs_in_background(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import time
+
+    import clipper.review.app as review
+
+    called: dict = {}
+    monkeypatch.setattr(review, "apply_edits", lambda mp4, edits: called.update(mp4=mp4, edits=edits))
+    mp4 = _make(tmp_path, "a")
+    m = read_meta(mp4)
+    m.update({"plano": {"inicio": 2.0, "fim": 30.0, "gancho": "X", "layout": "auto"}, "duracao_original_s": 35.0})
+    write_meta(mp4, m)
+    c = TestClient(create_app(tmp_path))
+    url = "/api/clips/2026-11-18/a/editar"
+    assert c.post(url, json={}).status_code == 422
+    assert c.post(url, json={"layout": "diagonal"}).status_code == 422
+    assert c.post(url, json={"inicio": 29.5}).status_code == 422          # fim 30 - início 29,5 < 1 s
+    r = c.post(url, json={"inicio": 5, "gancho": "  ELE SURTOU  ", "linhas": ["a", "", "b"], "emojis": False})
+    assert r.status_code == 202 and r.json()["mudou"] == ["emojis", "gancho", "inicio", "linhas"]
+    for _ in range(50):
+        if called:
+            break
+        time.sleep(0.02)
+    assert called["edits"] == {"inicio": 5.0, "gancho": "ELE SURTOU", "linhas": ["a", "b"], "emojis": False}
+    assert c.post(url, json={"gancho": "y"}).status_code == 409             # já está refazendo
+
+
+def test_failed_edit_does_not_leave_card_stuck(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import clipper.review.app as review
+
+    def boom(mp4, edits):  # type: ignore[no-untyped-def]
+        raise RuntimeError("ffmpeg sumiu")
+
+    monkeypatch.setattr(review, "apply_edits", boom)
+    mp4 = _make(tmp_path, "a")
+    review._run_edit(mp4, {"gancho": "x"})
+    m = read_meta(mp4)
+    assert m["estado"] == "erro" and "ffmpeg sumiu" in m["erro"]
+
+
+def test_pending_sorted_by_viral_score(tmp_path: Path) -> None:
+    for name, nota in (("baixa", 30), ("alta", 90), ("media", 60)):
+        mp4 = _make(tmp_path, name)
+        m = read_meta(mp4)
+        m["nota_viral"] = nota
+        write_meta(mp4, m)
+    _make(tmp_path, "fazendo", estado="renderizando")
+    ids = [c["id"].split("/")[-1] for c in TestClient(create_app(tmp_path)).get("/api/clips").json()]
+    assert ids == ["alta", "media", "baixa", "fazendo"]

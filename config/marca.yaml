@@ -15,7 +15,7 @@ legenda_pulo: 114              # "pulo" da palavra ativa, em % (100 = sem pulo)
 # --- Gancho (título nos primeiros segundos) ---
 gancho: true
 gancho_segundos: 3.5
-gancho_tamanho: 64
+gancho_tamanho: 72
 gancho_cor_texto: "#000000"
 gancho_cor_fundo: "#FFFFFF"
 gancho_y: 230
