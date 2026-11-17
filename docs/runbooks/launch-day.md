@@ -6,7 +6,7 @@ Horários em BRT (UTC−3). Ajuste conforme o horário de liberação do jogo qu
 
 Vários streamers brasileiros (Alanzoka, Davy Jones, SanInPlay, Cross) anunciaram que vão começar às **08:00 de 18/11** usando o horário da Nova Zelândia (o jogo libera à meia-noite local lá). Deixar `ranking-ao-vivo.bat` rodando a partir das 07:30 de 18/11; a VIGIA mostra lives agendadas e apita quando cada um entra em GTA VI.
 
-Alanzoka declara no canal do YouTube que **não autoriza** o uso das lives em outros canais: monitorar, não clipar.
+Alanzoka declara no canal do YouTube que **não autoriza** o uso das lives em outros canais. Decisão do operador (17/11): clipar mesmo assim. Se chegar pedido de remoção, atender na hora (`clipper denylist add`) para evitar aviso de direitos autorais no canal.
 
 ## Ensaio (17/11, noite)
 

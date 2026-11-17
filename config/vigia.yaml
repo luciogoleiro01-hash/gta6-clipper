@@ -12,8 +12,8 @@ streamers:
   - nome: Alanzoka
     youtube: [UCIwspRtKNszHhIhl36gREjQ]          # @alanzoka
     twitch: [alanzoka]
-    permissao_clipar: nao
-    nota: "Descrição do canal no YouTube (17/11/2026): não autoriza uso dos vídeos ou das lives em outros canais. Começa 18/11 08h (horário da Nova Zelândia)."
+    permissao_clipar: verificar
+    nota: "Começa 18/11 08h (horário da Nova Zelândia). Atenção: a descrição do canal no YouTube (17/11/2026) diz que ele não autoriza uso dos vídeos/lives em outros canais; o operador decidiu monitorar e clipar mesmo assim (cortes dele circulam amplamente). Risco: pedido de remoção e aviso de direitos autorais no canal de cortes."
 
   - nome: Skorpion Gamer
     youtube: [UCHDV3JN5aqxAy9hwTTVHJow]          # @SkorpionOFICIAL

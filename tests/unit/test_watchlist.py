@@ -25,7 +25,7 @@ def test_versioned_watchlist_loads() -> None:
     names = [e.nome for e in entries]
     assert names[:2] == ["Alanzoka", "Skorpion Gamer"] and len(entries) == 8
     alan = entries[0]
-    assert alan.permissao_clipar == "nao"
+    assert alan.permissao_clipar == "verificar"
     assert alan.youtube == ["UCIwspRtKNszHhIhl36gREjQ"] and alan.twitch == ["alanzoka"]
     assert all(e.permissao_clipar in {"sim", "nao", "verificar"} for e in entries)
 
