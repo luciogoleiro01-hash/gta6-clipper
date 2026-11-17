@@ -14,7 +14,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -61,6 +61,47 @@ def target_from_url(url: str) -> Target:
         name = vid.group(1) if vid else re.sub(r"\W+", "-", u.split("/")[-1])[:20]
         return Target(f"youtube:{name}", f"{name} (YouTube)", "youtube", u)
     raise ValueError(f"não reconheci a plataforma do link: {url}")
+
+
+def youtube_channel_name(url: str, timeout: float = 25.0) -> str | None:
+    """Nome do canal de um link de vídeo/live do YouTube, para o crédito (Art. III).
+
+    1º: YouTube Data API `videos.list` (1 unidade de cota) se houver `YOUTUBE_API_KEY`. 2º: yt-dlp. Falhou → None.
+    """
+    import os
+    import subprocess
+
+    vid = re.search(r"(?:v=|youtu\.be/|/live/)([\w-]{11})", url)
+    key = os.environ.get("YOUTUBE_API_KEY", "").strip()
+    if vid and key:
+        try:
+            import httpx
+
+            r = httpx.get("https://www.googleapis.com/youtube/v3/videos", timeout=10,
+                          params={"part": "snippet", "id": vid.group(1), "key": key})
+            items = r.json().get("items") or []
+            if items and items[0]["snippet"].get("channelTitle"):
+                return str(items[0]["snippet"]["channelTitle"]).strip()
+        except Exception:  # noqa: BLE001 — cai para o yt-dlp
+            pass
+    try:
+        from clipper.tools import py_module
+
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        r2 = subprocess.run([*py_module("yt_dlp"), "--no-warnings", "--skip-download", "--print", "channel", url],
+                            capture_output=True, text=True, timeout=timeout, creationflags=flags)
+        name = r2.stdout.strip().splitlines()[0] if r2.stdout.strip() else ""
+        return name or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def with_channel_name(t: Target) -> Target:
+    """Troca o código do vídeo pelo nome do canal no rótulo (vira o @ do crédito)."""
+    if t.platform != "youtube":
+        return t
+    name = youtube_channel_name(t.url)
+    return replace(t, label=f"{name} (YouTube)") if name else t
 
 
 def pick_targets(entries: list[WatchEntry], statuses: dict[tuple[str, str], ChannelStatus],

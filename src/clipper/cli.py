@@ -367,6 +367,14 @@ def ao_vivo(
     lives = max_lives or prof.max_lives
     try:
         tests = [target_from_url(u) for u in teste]
+        if tests:
+            from clipper.live import with_channel_name
+
+            tests = [with_channel_name(t) for t in tests]
+            for t in tests:
+                if t.platform == "youtube" and t.label.startswith(t.key.split(":", 1)[1]):
+                    typer.echo(f"AVISO: não achei o nome do canal de {t.url}; o crédito vai sair com o código do "
+                               f"vídeo. Corrija o @ na página de aprovação antes de aprovar.", err=True)
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e

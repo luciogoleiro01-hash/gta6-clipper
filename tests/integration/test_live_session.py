@@ -131,3 +131,23 @@ async def test_auto_clip_from_chat_burst(tmp_path: Path, monkeypatch: pytest.Mon
     assert len(clips) == 1, "\n".join(lines)
     meta = [json.loads(x) for x in (tmp_path / "clipes" / "clipes.jsonl").read_text().splitlines()]
     assert meta[0]["gatilho"] == "auto" and meta[0]["nota"] >= 0.55 and "chat_reaction" in meta[0]["sinais"]
+
+
+def test_youtube_link_credit_uses_channel_name(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Link de vídeo do YouTube: o @ do crédito é o nome do canal, não o código do vídeo (Art. III)."""
+    import httpx
+
+    from clipper import live
+
+    class R:
+        def json(self) -> dict:
+            return {"items": [{"snippet": {"channelTitle": "Skipnho"}}]}
+
+    monkeypatch.setenv("YOUTUBE_API_KEY", "x")
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: R())
+    t = live.with_channel_name(live.target_from_url("https://www.youtube.com/watch?v=uW_HVRaziQ8"))
+    assert t.label == "Skipnho (YouTube)" and t.key == "youtube:uW_HVRaziQ8"
+    tw = live.target_from_url("https://www.twitch.tv/gaules")
+    assert live.with_channel_name(tw) == tw
+    monkeypatch.setattr(live, "youtube_channel_name", lambda url: None)
+    assert live.with_channel_name(live.target_from_url("https://youtu.be/uW_HVRaziQ8")).label == "uW_HVRaziQ8 (YouTube)"
