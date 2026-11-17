@@ -11,11 +11,16 @@ operador corrige o texto na página de aprovação e o vertical é refeito (job.
 
 from __future__ import annotations
 
+import os
 import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 from clipper.postprocess.vertical import Caption
+
+# Avisos do Hugging Face que só assustam no Windows (symlink, requisição sem token): o download funciona igual.
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+os.environ.setdefault("HF_HUB_VERBOSITY", "error")
 
 _models: dict[str, object] = {}
 _lock = threading.Lock()
@@ -36,11 +41,20 @@ def available() -> bool:
     return True
 
 
+def model_cached(size: str) -> bool:
+    hub = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
+    snaps = hub / f"models--Systran--faster-whisper-{size}" / "snapshots"
+    return any(snaps.glob("*/model.bin")) if snaps.is_dir() else False
+
+
 def _model(size: str) -> object:
     from faster_whisper import WhisperModel  # type: ignore[import-not-found]
 
     with _lock:
         if size not in _models:
+            if not model_cached(size):
+                print(f"Baixando o modelo de legenda '{size}' (só na primeira vez, pode levar alguns minutos)...",
+                      flush=True)
             _models[size] = WhisperModel(size, device="cpu", compute_type="int8")
         return _models[size]
 
