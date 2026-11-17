@@ -50,6 +50,8 @@ def test_emojis_spaced_and_known() -> None:
     assert [c.code for c in cues] == ["1f6a8", "1f6a8"]  # polícia em 0.6 e estrelas em 4.4 (kkkk cai no intervalo)
     assert cues[1].start - cues[0].start >= 3.5
     assert len(plan_emojis(WORDS, min_gap=4.0, available={"1f6a8"})) == 1
+    weak = plan_emojis(WORDS, min_gap=4.0, available={"1f440", "1f6a8"})
+    assert weak[0].code == "1f6a8"  # "olha" (👀) cede para "polícia" (🚨) logo depois
 
 
 def test_ass_has_hook_and_caption(tmp_path: Path) -> None:

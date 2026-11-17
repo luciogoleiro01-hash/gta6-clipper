@@ -1,7 +1,10 @@
-"""Pós-produção de um clipe: transcrição → legenda → vertical com crédito → títulos (T112).
+"""Pós-produção de um clipe (T112 + spec 002/T207).
+
+transcrição → curadoria (janela, nota, gancho) → roteiro de render → vertical com crédito → títulos.
 
 Estado de cada clipe fica em `<clipe>.json` ao lado do .mp4. Estados: cortado → renderizando → pronto | erro.
-A revisão (review/) só deixa aprovar clipes `pronto` (constituição, Art. II).
+A revisão só deixa aprovar clipes `pronto` (constituição, Art. II). O editor da revisão chama `apply_edits`, que
+refaz o vertical com as escolhas do operador sem transcrever de novo (FR-032).
 """
 
 from __future__ import annotations
@@ -13,8 +16,13 @@ import time
 from pathlib import Path
 
 from clipper.postprocess import transcriber
-from clipper.postprocess.titles import credit_text, suggest
-from clipper.postprocess.vertical import Caption, RenderError, render_vertical
+from clipper.postprocess.captions import W_, blocks_of, words_from_lines
+from clipper.postprocess.curation import curate
+from clipper.postprocess.style import load_style
+from clipper.postprocess.titles import credit_text, streamer_name, suggest
+from clipper.postprocess.vertical import RenderError, RenderPlan, probe_media, render_plan
+
+LAYOUTS = ("auto", "stack", "follow", "blur", "center")
 
 
 def meta_path(clip: Path) -> Path:
@@ -40,93 +48,127 @@ def write_meta(clip: Path, meta: dict) -> None:
     os.replace(tmp, p)
 
 
+def _words(meta: dict) -> list[W_]:
+    if meta.get("palavras"):
+        return [W_(float(a), float(b), str(t)) for a, b, t in meta["palavras"]]
+    blocos = meta.get("legenda_blocos") or []  # clipes do MVP: só blocos
+    return words_from_lines(blocos, [str(b[2]) for b in blocos])
+
+
+def _peak(meta: dict, duration: float) -> float:
+    if meta.get("pico_ms") and meta.get("inicio_ms"):
+        return max(0.0, min(duration, (meta["pico_ms"] - meta["inicio_ms"]) / 1000))
+    if meta.get("gatilho") == "auto":
+        return max(0.0, duration - 10.0)
+    if meta.get("gatilho") == "manual":
+        return max(0.0, duration - 5.0)
+    return duration * 0.7
+
+
+def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
+    """Roda o vertical com o plano e atualiza o meta (pronto ou erro)."""
+    style = load_style()
+    vertical = clip.with_name(clip.stem + "_vertical.mp4")
+    credito = meta.get("credito") or credit_text(meta.get("streamer", ""), meta.get("plataforma", ""))
+    t0 = time.time()
+    try:
+        info = render_plan(clip, vertical, RenderPlan(
+            credit=credito, words=words, start=plano["inicio"], end=plano["fim"], hook=plano.get("gancho") or None,
+            layout=plano.get("layout", "auto"), style=style, emojis=plano.get("emojis"),
+            cut_pauses=plano.get("pausas")))
+    except RenderError as e:
+        meta.update({"estado": "erro", "erro": str(e)})
+        write_meta(clip, meta)
+        return meta
+    inside = [w for w in words if plano["inicio"] <= w.start < plano["fim"]]
+    transcript = " ".join(w.text for w in inside)
+    meta.update({
+        "estado": "pronto", "vertical": str(vertical), "credito": credito, "transcricao": transcript,
+        "palavras": [[round(w.start, 3), round(w.end, 3), w.text] for w in words],
+        "legenda_blocos": blocks_of(inside, style), "legendas": len(inside), "plano": plano, "render": info,
+        "layout": info["layout"], "render_s": round(time.time() - t0, 1),
+    })
+    sug = suggest(meta.get("streamer", ""), meta.get("plataforma", ""), meta.get("origem", ""), transcript)
+    gancho = (plano.get("gancho") or "").strip()
+    if gancho:
+        sug["titulos"] = [gancho.capitalize()] + [t for t in sug["titulos"] if t.lower() != gancho.lower()]
+    meta.update(sug)
+    write_meta(clip, meta)
+    return meta
+
+
 def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper_model: str = "small",
                  language: str | None = "pt", layout: str = "auto") -> dict:
     meta = read_meta(clip)
-    for k in ("decisao", "titulo", "aprovado_em", "decidido_ms", "erro", "aviso_legenda"):
+    for k in ("decisao", "titulo", "aprovado_em", "decidido_ms", "erro", "aviso_legenda", "legenda_editada"):
         meta.pop(k, None)  # vertical refeito volta para a fila de aprovação
     meta.update({"streamer": label, "plataforma": platform, "origem": source_url, "estado": "renderizando"})
     write_meta(clip, meta)
+    style = load_style()
     t0 = time.time()
-    captions, transcript = [], ""
+    words: list[W_] = []
     if transcriber.available():
         try:
-            words = transcriber.transcribe(clip, whisper_model, language)
-            captions = transcriber.chunk_captions(words)
-            transcript = " ".join(w.text for w in words)
+            words = [W_(w.start, w.end, w.text) for w in transcriber.transcribe(clip, whisper_model, language)]
         except Exception as e:  # noqa: BLE001 — sem legenda é melhor que sem clipe
             meta["aviso_legenda"] = str(e)[:300]
     else:
         meta["aviso_legenda"] = "faster-whisper não instalado: clipe sem legenda"
     t1 = time.time()
-    credito = credit_text(label, platform)
-    vertical = clip.with_name(clip.stem + "_vertical.mp4")
-    try:
-        render_vertical(clip, vertical, credito, captions, layout=layout)
-    except RenderError as e:
-        meta.update({"estado": "erro", "erro": str(e)})
-        write_meta(clip, meta)
-        return meta
-    lay = vertical.with_suffix(".layout.txt")
-    meta.update({
-        "estado": "pronto", "vertical": str(vertical), "credito": credito, "transcricao": transcript,
-        "layout": lay.read_text(encoding="utf-8") if lay.exists() else layout,
-        "legendas": len(captions), "legenda_blocos": _blocks(captions), "modelo_legenda": whisper_model,
-        "transcricao_s": round(t1 - t0, 1), "render_s": round(time.time() - t1, 1),
-        **suggest(label, platform, source_url, transcript),
-    })
-    write_meta(clip, meta)
-    return meta
+    duration, _ = probe_media(clip)
+    cur = curate(words, duration, _peak(meta, duration), signal=meta.get("nota"), gatilho=meta.get("gatilho"),
+                 nome=streamer_name(label), min_dur=style.duracao_min, max_dur=style.duracao_max,
+                 smart=style.corte_inteligente)
+    meta.update({"credito": credit_text(label, platform), "modelo_legenda": whisper_model,
+                 "transcricao_s": round(t1 - t0, 1), "curadoria": cur.to_meta(), "nota_viral": cur.nota,
+                 "duracao_original_s": round(duration, 2)})
+    plano = {"inicio": cur.start, "fim": cur.end, "gancho": cur.gancho, "layout": layout,
+             "emojis": style.emojis, "pausas": style.tirar_pausas}
+    out = _render(clip, meta, words, plano)
+    if cur.post and out.get("estado") == "pronto":
+        out["descricao"] = f"{cur.post}\n\n{out.get('descricao', '')}"
+        write_meta(clip, out)
+    return out
 
 
-def _blocks(captions: list[Caption]) -> list[list]:
-    return [[round(c.start, 2), round(c.end, 2), c.text] for c in captions]
-
-
-def retime(blocks: list[list], lines: list[str]) -> list[Caption]:
-    """Aplica o texto corrigido pelo operador aos tempos originais.
-
-    Mesmo número de linhas → cada linha fica no tempo do bloco original. Número diferente → o
-    intervalo falado (do 1º ao último bloco) é repartido proporcionalmente ao tamanho de cada linha.
-    """
-    lines = [ln.strip() for ln in lines if ln.strip()]
-    if not lines:
-        return []
-    if len(lines) == len(blocks):
-        return [Caption(float(b[0]), float(b[1]), t) for b, t in zip(blocks, lines, strict=True)]
-    start = float(blocks[0][0]) if blocks else 0.0
-    end = float(blocks[-1][1]) if blocks else start + 1.5 * len(lines)
-    total = sum(len(t) for t in lines) or 1
-    caps, t = [], start
-    for text in lines:
-        dur = (end - start) * len(text) / total
-        caps.append(Caption(t, t + max(dur, 0.3), text))
-        t += dur
-    return caps
-
-
-def apply_caption_edits(clip: Path, lines: list[str]) -> dict:
-    """Refaz o vertical com a legenda corrigida na revisão (sem transcrever de novo)."""
+def apply_edits(clip: Path, edits: dict) -> dict:
+    """Editor da revisão: janela, gancho, texto da legenda, layout, emojis e pausas → novo vertical."""
     meta = read_meta(clip)
-    captions = retime(meta.get("legenda_blocos") or [], lines)
+    duration = float(meta.get("duracao_original_s") or probe_media(clip)[0])
+    plano = dict(meta.get("plano") or {"inicio": 0.0, "fim": duration, "gancho": "", "layout": "auto",
+                                       "emojis": None, "pausas": None})
+    words = _words(meta)
+    if "inicio" in edits or "fim" in edits:
+        ini = float(edits.get("inicio", plano["inicio"]))
+        fim = float(edits.get("fim", plano["fim"]))
+        ini, fim = max(0.0, min(ini, duration)), max(0.0, min(fim, duration))
+        if fim - ini < 1.0:
+            raise ValueError("o fim precisa ser pelo menos 1 s depois do início")
+        plano["inicio"], plano["fim"] = round(ini, 2), round(fim, 2)
+    if "linhas" in edits:
+        inside = [w for w in words if plano["inicio"] <= w.start < plano["fim"]]
+        before = [w for w in words if w.start < plano["inicio"]]
+        after = [w for w in words if w.start >= plano["fim"]]
+        lines = [str(x) for x in edits["linhas"]]
+        if inside:  # mesmos blocos que o editor mostrou (uma linha por bloco)
+            new = words_from_lines(blocks_of(inside, load_style()), lines)
+        else:  # não havia fala: espalha o texto pela janela
+            new = words_from_lines([[plano["inicio"], plano["fim"], ""]], [" ".join(lines)])
+        words = before + new + after
+        meta["legenda_editada"] = True
+    if "gancho" in edits:
+        plano["gancho"] = str(edits["gancho"]).strip()[:80]
+    if edits.get("layout") in LAYOUTS:
+        plano["layout"] = edits["layout"]
+    for k in ("emojis", "pausas"):
+        if k in edits and isinstance(edits[k], bool):
+            plano[k] = edits[k]
     meta.update({"estado": "renderizando"})
     meta.pop("erro", None)
     write_meta(clip, meta)
-    vertical = clip.with_name(clip.stem + "_vertical.mp4")
-    credito = meta.get("credito") or credit_text(meta.get("streamer", ""), meta.get("plataforma", ""))
-    layout = meta.get("layout") or "auto"
-    t0 = time.time()
-    try:
-        render_vertical(clip, vertical, credito, captions, layout=layout)
-    except RenderError as e:
-        meta.update({"estado": "erro", "erro": str(e)})
-        write_meta(clip, meta)
-        return meta
-    transcript = " ".join(c.text for c in captions)
-    meta.update({
-        "estado": "pronto", "vertical": str(vertical), "transcricao": transcript, "legenda_editada": True,
-        "legendas": len(captions), "legenda_blocos": _blocks(captions), "render_s": round(time.time() - t0, 1),
-        **suggest(meta.get("streamer", ""), meta.get("plataforma", ""), meta.get("origem", ""), transcript),
-    })
-    write_meta(clip, meta)
-    return meta
+    return _render(clip, meta, words, plano)
+
+
+def apply_caption_edits(clip: Path, lines: list[str]) -> dict:
+    """Compatível com a revisão do MVP: só o texto da legenda."""
+    return apply_edits(clip, {"linhas": lines})

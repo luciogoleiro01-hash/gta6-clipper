@@ -42,7 +42,8 @@ def test_vertical_has_size_audio_and_requires_credit(tmp_path: Path) -> None:
     assert any(s["codec_type"] == "audio" for s in info["streams"])
     assert 5.0 <= float(info["format"]["duration"]) <= 7.0
     assert (tmp_path / "corte_vertical.credito.txt").read_text(encoding="utf-8") == "@CROSS · YOUTUBE"
-    assert "NÃO ACREDITO" in (tmp_path / "corte_vertical.ass").read_text(encoding="utf-8")
+    ass = (tmp_path / "corte_vertical.ass").read_text(encoding="utf-8")
+    assert "NÃO" in ass and "ACREDITO" in ass
     assert (tmp_path / "corte_vertical.marca.txt").read_text(encoding="utf-8") == "@grandtheftclipsBR"
     with pytest.raises(RenderError):
         render_vertical(src, tmp_path / "sem_credito.mp4", "")
@@ -67,6 +68,8 @@ def test_process_clip_writes_meta_without_whisper(tmp_path: Path, monkeypatch: p
     assert "#GTA6" in meta["hashtags"] and "#Cross" in meta["hashtags"]
     assert "https://www.youtube.com/watch?v=abc" in meta["descricao"]
     assert read_meta(src)["estado"] == "pronto"
+    assert 1 <= meta["nota_viral"] <= 99 and meta["curadoria"]["motivos"]
+    assert meta["plano"]["inicio"] == 0.0 and meta["plano"]["fim"] == pytest.approx(4.0, abs=0.1)
 
 
 def test_chunk_captions_short_blocks_no_overlap() -> None:
@@ -132,29 +135,48 @@ def test_watermark_configurable_and_can_be_disabled(tmp_path: Path, monkeypatch:
     assert not (tmp_path / "w_vertical.marca.txt").exists()
 
 
-def test_caption_edit_keeps_times_and_rerenders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from clipper.postprocess import job
-    from clipper.postprocess.job import apply_caption_edits, read_meta, retime, write_meta
+def test_caption_edit_keeps_times_and_rerenders(tmp_path: Path) -> None:
+    from clipper.postprocess.job import apply_caption_edits, apply_edits, read_meta, write_meta
 
-    blocos = [[0.5, 1.5, "olha iso"], [1.5, 2.8, "nao credito"]]
-    same = retime(blocos, ["olha isso", "não acredito"])
-    assert [(c.start, c.end, c.text) for c in same] == [(0.5, 1.5, "olha isso"), (1.5, 2.8, "não acredito")]
-    more = retime(blocos, ["olha", "isso aqui", "não acredito"])
-    assert len(more) == 3 and more[0].start == 0.5 and more[-1].end <= 2.8 + 0.3
-
-    src = _clip(tmp_path / "e.mp4", 3)
+    src = _clip(tmp_path / "e.mp4", 4)
     write_meta(src, {"estado": "pronto", "streamer": "Cross", "plataforma": "youtube", "origem": "https://y/x",
-                     "credito": "@Cross · YouTube", "layout": "blur", "legenda_blocos": blocos,
-                     "decisao": None})
-    seen = {}
-    real = job.render_vertical
-    monkeypatch.setattr(job, "render_vertical",
-                        lambda *a, **k: seen.setdefault("caps", a[3]) and real(*a, **k))
+                     "credito": "@Cross · YouTube", "duracao_original_s": 4.0,
+                     "palavras": [[0.5, 1.0, "olha"], [1.0, 1.5, "iso"], [1.6, 2.2, "nao"], [2.2, 2.8, "credito"]],
+                     "plano": {"inicio": 0.0, "fim": 4.0, "gancho": "", "layout": "blur", "emojis": False,
+                               "pausas": False}})
     m = apply_caption_edits(src, ["olha isso", "não acredito"])
     assert m["estado"] == "pronto" and m["legenda_editada"]
-    assert [c.text for c in seen["caps"]] == ["olha isso", "não acredito"]
     assert read_meta(src)["transcricao"] == "olha isso não acredito"
-    assert "não acredito" in (tmp_path / "e_vertical.ass").read_text(encoding="utf-8").lower()
+    assert [p[2] for p in m["palavras"]] == ["olha", "isso", "não", "acredito"]
+    assert m["palavras"][0][0] == 0.5 and abs(m["palavras"][-1][1] - 2.8) < 1e-6  # mesmos tempos dos blocos
+    ass = (tmp_path / "e_vertical.ass").read_text(encoding="utf-8")
+    assert "ACREDITO" in ass and "NÃO" in ass
+    m2 = apply_edits(src, {"inicio": 1.0, "fim": 3.5, "gancho": "olha o que ele fez", "layout": "center"})
+    assert m2["plano"]["inicio"] == 1.0 and m2["render"]["layout"] == "center"
+    assert 2.3 <= float(_probe(Path(m2["vertical"]))["format"]["duration"]) <= 2.7
+    assert "OLHA O QUE ELE FEZ" in (tmp_path / "e_vertical.ass").read_text(encoding="utf-8")
+    with pytest.raises(ValueError):
+        apply_edits(src, {"inicio": 3.0, "fim": 3.2})
+
+
+def test_full_plan_window_hook_emojis_pauses(tmp_path: Path) -> None:
+    from clipper.postprocess.captions import W_
+    from clipper.postprocess.style import Style
+    from clipper.postprocess.vertical import RenderPlan, render_plan
+
+    src = _clip(tmp_path / "p.mp4", 10)
+    words = [W_(1.0, 1.4, "olha"), W_(1.4, 1.8, "a"), W_(1.8, 2.3, "polícia!"), W_(6.0, 6.4, "kkkkk"),
+             W_(6.4, 6.9, "caraca")]
+    info = render_plan(src, tmp_path / "p_vertical.mp4", RenderPlan(
+        credit="@Fulano · Twitch", words=words, start=0.5, end=8.0, hook="olha a polícia", layout="blur",
+        style=Style(), emojis=True, cut_pauses=True))
+    assert info["inicio_s"] == 0.5 and info["fim_s"] == 8.0
+    assert info["pausas_cortadas"] == 1 and info["duracao_s"] < 6.0          # pausa de 1,8–6,0 s cortada
+    assert info["emojis"] == ["1f6a8"]  # 👀 de "olha" cede para 🚨; "kkkkk" cai a menos de 4 s
+    d = float(_probe(tmp_path / "p_vertical.mp4")["format"]["duration"])
+    assert abs(d - info["duracao_s"]) < 0.35
+    ass = (tmp_path / "p_vertical.ass").read_text(encoding="utf-8")
+    assert "Gancho,,0,0,0,," in ass and "OLHA A POLÍCIA" in ass
 
 
 def test_caption_font_found_in_project_fonts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

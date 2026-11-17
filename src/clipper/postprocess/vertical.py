@@ -167,24 +167,29 @@ def detect_face(src: Path, samples: int = 8) -> tuple[Box, int, int] | None:
         import cv2  # type: ignore[import-not-found]
     except ImportError:
         return None
-    casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-    if casc.empty():
-        return None
+    from clipper.postprocess.reframe import make_detector
+
     cap = cv2.VideoCapture(str(src))
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
     fw, fh = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     if not fw or not fh:
+        cap.release()
         return None
     scale = 640 / fw
+    dh = int(round(fh * scale))
+    detect = make_detector(640, dh)  # YuNet (models/) ou Haar
+    if detect is None:
+        cap.release()
+        return None
     found: list[Box] = []
     for i in range(samples):
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(n * (i + 0.5) / samples))
         ok, frame = cap.read()
         if not ok:
             continue
-        g = cv2.cvtColor(cv2.resize(frame, (640, int(fh * scale))), cv2.COLOR_BGR2GRAY)
-        for x, y, w, h in casc.detectMultiScale(g, 1.1, 5, minSize=(18, 18)):
-            found.append(Box(int(x / scale), int(y / scale), int(w / scale), int(h / scale)))
+        for x, y, w, h, _conf in detect(cv2.resize(frame, (640, dh))):
+            if h >= 18:
+                found.append(Box(int(x / scale), int(y / scale), int(w / scale), int(h / scale)))
     cap.release()
     if not found:
         return None
@@ -325,46 +330,65 @@ def watermark_text() -> str:
     return os.environ.get("MARCA_DAGUA", DEFAULT_WATERMARK).strip()
 
 
-def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str | None,
-                 cam: Box | None = None, src_w: int = 1280, src_h: int = 720, avoid: Box | None = None,
-                 watermark_file: str | None = None, captions_fontsdir: str | None = None) -> str:
-    fontopt = f":fontfile='{_ff_escape(font)}'" if font else ""
-    credit_y = CREDIT_Y
+def _graph_layout(layout: str, cam: Box | None, src_w: int, src_h: int, avoid: Box | None,
+                  pre: str = "", cam_cmd: str | None = None, cam_path: str = "x") -> str:
+    """Parte do grafo que monta a tela 1080×1920 até `[v0]`.
+
+    `pre`: filtros aplicados antes (fps, select das pausas). `cam_cmd`: arquivo sendcmd que move o recorte da
+    câmera (`crop@cam`). No layout `follow` o vídeo inteiro é a câmera: 9:16 seguindo o rosto.
+    """
+    src = f"[0:v]{pre}" if pre else "[0:v]"
+    send = f"sendcmd=f='{cam_cmd}'," if cam_cmd else ""
     if layout == "stack" and cam is not None:
         th = top_height(cam)
         bh = H - th
-        # recorta a moldura na proporção da faixa (sem distorcer), centralizado
         want = W / th
         cw, ch = (cam.w, int(cam.w / want)) if cam.w / cam.h < want else (int(cam.h * want), cam.h)
         cw, ch = min(cw, cam.w) // 2 * 2, min(ch, cam.h) // 2 * 2
         cx, cy = cam.x + (cam.w - cw) // 2, cam.y + (cam.h - ch) // 2
-        gw = min(src_w, int(src_h * W / bh) // 2 * 2)  # recorte do jogo na proporção da faixa de baixo
+        gw = min(src_w, int(src_h * W / bh) // 2 * 2)
         gx = gameplay_x(src_w, gw, avoid)
-        chain = (f"[0:v]split=2[a][b];"
-                 f"[a]crop={cw}:{ch}:{cx}:{cy},scale={W}:{th}[top];"
-                 f"[b]crop={gw}:{src_h}:{gx}:0,scale={W}:{bh}[bot];"
-                 f"[top][bot]vstack=inputs=2[v0]")
-    elif layout == "center":
-        chain = f"[0:v]scale=-2:{H},crop={W}:{H}[v0]"
-    else:
-        chain = (f"[0:v]split=2[a][b];"
-                 f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma=28,"
-                 f"eq=brightness=-0.12[bg];"
-                 f"[b]scale={W}:-2[fg];[bg][fg]overlay=0:{VIDEO_Y}[v0]")
-    chain += (f";[v0]drawtext=textfile='{credit_file}'{fontopt}:fontsize={CREDIT_SIZE}:fontcolor=white@0.9:"
-              f"borderw=3:bordercolor=black@0.6:shadowx=2:shadowy=2:shadowcolor=black@0.5:"
-              f"x=(w-tw)/2:y={credit_y}")
+        return (f"{src}split=2[a][b];"
+                f"[a]{send}crop@cam={cw}:{ch}:{cx}:{cy},scale={W}:{th}[top];"
+                f"[b]crop={gw}:{src_h}:{gx}:0,scale={W}:{bh}[bot];"
+                f"[top][bot]vstack=inputs=2[v0]")
+    if layout == "follow":
+        sw = int(round(src_w * H / src_h)) // 2 * 2
+        x0 = max(0, (sw - W) // 2)
+        return f"{src}scale={sw}:{H},{send}crop@cam={W}:{H}:{x0}:0[v0]"
+    if layout == "center":
+        return f"{src}scale=-2:{H},crop={W}:{H}[v0]"
+    return (f"{src}split=2[a][b];"
+            f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma=28,"
+            f"eq=brightness=-0.12[bg];"
+            f"[b]scale={W}:-2[fg];[bg][fg]overlay=0:{VIDEO_Y}[v0]")
+
+
+def _graph_text(credit_file: str, font: str | None, watermark_file: str | None) -> str:
+    fontopt = f":fontfile='{_ff_escape(font)}'" if font else ""
+    chain = (f";[v0]drawtext=textfile='{credit_file}'{fontopt}:fontsize={CREDIT_SIZE}:fontcolor=white@0.9:"
+             f"borderw=3:bordercolor=black@0.6:shadowx=2:shadowy=2:shadowcolor=black@0.5:"
+             f"x=(w-tw)/2:y={CREDIT_Y}")
     if watermark_file:
         chain += (f",drawtext=textfile='{watermark_file}'{fontopt}:fontsize={WATERMARK_SIZE}:"
                   f"fontcolor=white@0.35:borderw=1:bordercolor=black@0.2:x=(w-tw)/2:y={WATERMARK_Y}")
-    chain += "[v1]"
-    if ass_file:
-        fdir = captions_fontsdir or (str(Path(font).parent) if font else None)
-        fontsdir = f":fontsdir='{_ff_escape(fdir)}'" if fdir else ""
-        chain += f";[v1]subtitles='{ass_file}'{fontsdir}[v]"
-    else:
-        chain += ";[v1]null[v]"
-    return chain
+    return chain + "[v1]"
+
+
+def _graph_subs(ass_file: str | None, fontsdir: str | None) -> str:
+    if not ass_file:
+        return ";[v1]null[v2]"
+    fd = f":fontsdir='{_ff_escape(fontsdir)}'" if fontsdir else ""
+    return f";[v1]subtitles='{ass_file}'{fd}[v2]"
+
+
+def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str | None,
+                 cam: Box | None = None, src_w: int = 1280, src_h: int = 720, avoid: Box | None = None,
+                 watermark_file: str | None = None, captions_fontsdir: str | None = None) -> str:
+    """Grafo simples (sem emojis/pausas), mantido para os testes de geometria e o render antigo."""
+    fdir = captions_fontsdir or (str(Path(font).parent) if font else None)
+    return (_graph_layout(layout, cam, src_w, src_h, avoid) + _graph_text(credit_file, font, watermark_file)
+            + _graph_subs(ass_file, fdir if ass_file else None) + ";[v2]null[v]")
 
 
 def _probe_size(src: Path) -> tuple[int, int]:
@@ -381,45 +405,186 @@ def _probe_size(src: Path) -> tuple[int, int]:
     return 1280, 720
 
 
-def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] | None = None,
-                    layout: str = "auto", fps: int = 30, watermark: str | None = None) -> Path:
-    """Gera o vertical. Lança RenderError se faltar crédito ou se o ffmpeg falhar."""
-    if not credit or len(credit.strip()) < 3:
+def probe_media(src: Path) -> tuple[float, bool]:
+    """(duração em s, tem áudio) lendo o cabeçalho com o próprio ffmpeg (o imageio-ffmpeg não traz ffprobe)."""
+    import re as _re
+
+    r = subprocess.run([ffmpeg_path(), "-hide_banner", "-i", str(src)], capture_output=True, text=True,
+                       creationflags=_NO_WINDOW)
+    m = _re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr)
+    dur = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
+    return dur, "Audio:" in r.stderr
+
+
+@dataclass
+class RenderPlan:
+    """Roteiro de um vertical (spec 002). Tempos de `words` são do arquivo de origem (o .mp4 gravado)."""
+    credit: str
+    words: list | None = None
+    start: float = 0.0
+    end: float | None = None
+    hook: str | None = None
+    layout: str = "auto"
+    style: object | None = None      # postprocess.style.Style; None = config/marca.yaml
+    emojis: bool | None = None       # None = o que diz a marca
+    cut_pauses: bool | None = None
+    track: bool | None = None
+    watermark: str | None = None
+    fps: int = 30
+
+
+def _resolve_font(style) -> tuple[str, str | None, str]:  # type: ignore[no-untyped-def]
+    """(nome da família para o ASS, pasta de fontes para o libass, descrição)."""
+    if style.legenda_fonte and style.legenda_fonte != "auto":
+        return style.legenda_fonte, str(PROJECT_FONTS) if PROJECT_FONTS.is_dir() else None, style.legenda_fonte
+    cf = caption_font()
+    if cf:
+        return cf[1], str(cf[0].parent), f"{cf[1]} ({cf[0]})"
+    f = find_font()
+    return "Impact", (str(Path(f).parent) if f else None), "Impact"
+
+
+def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
+    """Executa o roteiro. Lança RenderError sem crédito (Art. III) ou se o ffmpeg falhar.
+
+    Devolve um resumo para o `.json` do corte (layout, duração final, se acompanhou o rosto, emojis, pausas).
+    """
+    from clipper.postprocess import cleanup, reframe
+    from clipper.postprocess.captions import W_, plan_emojis
+    from clipper.postprocess.captions import write_ass as write_karaoke
+    from clipper.postprocess.style import load_style
+
+    if not plan.credit or len(plan.credit.strip()) < 3:
         raise RenderError("crédito ao streamer é obrigatório (constituição, Art. III)")
+    style = plan.style or load_style()
+    emojis_on = style.emojis if plan.emojis is None else plan.emojis
+    pauses_on = style.tirar_pausas if plan.cut_pauses is None else plan.cut_pauses
+    track_on = style.acompanhar_rosto if plan.track is None else plan.track
     workdir = out.parent
     workdir.mkdir(parents=True, exist_ok=True)
+    src = src.resolve()
+    src_dur, has_audio = probe_media(src)
+    start = max(0.0, min(plan.start, max(0.0, src_dur - 1.0)))
+    end = src_dur if plan.end is None else max(start + 1.0, min(plan.end, src_dur or plan.end))
+    dur = end - start
+
+    # textos fixos (crédito obrigatório + marca d'água)
     credit_file = out.with_suffix(".credito.txt")
-    credit_file.write_text(credit.strip().upper(), encoding="utf-8")
-    mark = watermark_text() if watermark is None else watermark.strip()
+    credit_file.write_text(plan.credit.strip().upper(), encoding="utf-8")
+    mark = (style.watermark if plan.watermark is None else plan.watermark.strip())
     mark_name = None
     if mark:
-        mark_file = out.with_suffix(".marca.txt")
-        mark_file.write_text(mark, encoding="utf-8")
-        mark_name = mark_file.name
+        out.with_suffix(".marca.txt").write_text(mark, encoding="utf-8")
+        mark_name = out.with_suffix(".marca.txt").name
+
+    # layout
     cam = area = None
-    if layout in ("auto", "stack"):
+    layout = plan.layout
+    if layout in ("auto", "stack", "follow"):
         found, cam, area = choose_layout_full(src)
-        layout = found if layout == "auto" or found == "stack" else "blur"
-    src_w, src_h = _probe_size(src) if layout == "stack" else (1280, 720)
+        if layout == "auto":
+            layout = "follow" if found == "center" else found
+        elif layout == "stack" and found != "stack":
+            layout = "blur"
+    src_w, src_h = _probe_size(src)
+
+    # palavras no tempo da janela, pausas
+    words = [W_(w.start - start, w.end - start, w.text) for w in (plan.words or []) if start <= w.start < end]
+    segs = cleanup.keep_segments(words, dur, style.pausa_max) if pauses_on else [(0.0, dur)]
+    cutting = not cleanup.is_trivial(segs, dur)
+    final_dur = cleanup.total(segs) if cutting else dur
+    if cutting:
+        words = cleanup.remap_words(words, segs)
+
+    def remap(t: float) -> float | None:
+        return cleanup.remap(t, segs) if cutting else t
+
+    # enquadramento que segue o rosto
+    cam_cmd = None
+    tracked = False
+    if track_on and layout in ("stack", "follow"):
+        region = (area.x, area.y, area.w, area.h) if (layout == "stack" and area) else None
+        tr = reframe.track_faces(src, start, end, region=region)
+        if tr is not None and tr.found_ratio >= 0.3:
+            if layout == "stack" and cam is not None and area is not None:
+                th = top_height(cam)
+                want = W / th
+                cw = (cam.w if cam.w / cam.h < want else int(cam.h * want)) // 2 * 2
+                ch = (int(cam.w / want) if cam.w / cam.h < want else cam.h) // 2 * 2
+                px = reframe.crop_path(tr, "x", cw, area.x, area.x + area.w - cw)
+                py = reframe.crop_path(tr, "y", ch, area.y, area.y + area.h - ch)
+                cmds = ""
+                if px and not reframe.is_static(px):
+                    cmds += reframe.sendcmd_text(px, "crop@cam", "x", remap)
+                if py and not reframe.is_static(py):
+                    cmds += reframe.sendcmd_text(py, "crop@cam", "y", remap)
+            else:
+                sw = int(round(src_w * H / src_h)) // 2 * 2
+                px = reframe.crop_path(tr, "x", W, 0, max(0, sw - W), scale=H / src_h)
+                cmds = reframe.sendcmd_text(px, "crop@cam", "x", remap) if px else ""
+            if cmds:
+                f = out.with_suffix(".camera.cmd")
+                f.write_text(cmds, encoding="utf-8")
+                cam_cmd = f.name
+                tracked = True
+
+    # legenda + gancho
+    font_name, fontsdir, font_desc = _resolve_font(style)
+    caption_y = {"stack": TOP_H - 14, "follow": 1400, "center": 1400}.get(layout, VIDEO_Y + VIDEO_H + 170)
     ass_name = None
-    if captions:
-        margin = {"stack": H - TOP_H + 14, "center": 520}.get(layout)
-        cf = caption_font()
-        ass_name = write_ass(captions, out.with_suffix(".ass"), font_name=cf[1] if cf else "Impact",
-                             margin_v=margin).name
-        out.with_suffix(".fonte.txt").write_text(f"{cf[1]} ({cf[0]})" if cf else "Impact", encoding="utf-8")
-        captions_dir = str(cf[0].parent) if cf else None
-    else:
-        captions_dir = None
-    vf = build_filter(layout, credit_file.name, find_font(), ass_name, cam, src_w, src_h, area, mark_name,
-                      captions_fontsdir=captions_dir)
-    cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src.resolve()),
-           "-filter_complex", vf, "-map", "[v]", "-map", "0:a:0?", "-r", str(fps),
-           *video_encoder(), "-pix_fmt", "yuv420p",
-           "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
-           "-movflags", "+faststart", out.name]
-    r = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, timeout=600, creationflags=_NO_WINDOW)
+    if words or (plan.hook and style.gancho):
+        ass_name = write_karaoke(out.with_suffix(".ass"), words, style, font_name, caption_y,
+                                 hook=plan.hook, duration=final_dur).name
+        out.with_suffix(".fonte.txt").write_text(font_desc, encoding="utf-8")
+
+    # emojis (PNG por cima, no tempo final)
+    cues = plan_emojis(words, style.emoji_intervalo_min) if emojis_on and words else []
+    size = style.emoji_tamanho
+    emoji_y = TOP_H + 26 if layout == "stack" else caption_y - int(style.legenda_tamanho * 1.25) - size
+
+    pre = f"fps={plan.fps}"
+    if cutting:
+        pre += f",select='{cleanup.select_expr(segs)}',setpts=N/{plan.fps}/TB"
+    graph = (_graph_layout(layout, cam, src_w, src_h, area, pre=pre + ",", cam_cmd=cam_cmd)
+             + _graph_text(credit_file.name, find_font(), mark_name) + _graph_subs(ass_name, fontsdir))
+    last = "v2"
+    inputs: list[str] = []
+    for k, c in enumerate(cues):
+        idx = k + 1
+        inputs += ["-i", str(c.path)]
+        a, b = c.start, min(c.end, final_dur)
+        graph += (f";[{idx}:v]scale={size}:{size}:flags=lanczos,format=rgba[e{k}];"
+                  f"[{last}][e{k}]overlay=x=(W-w)/2:y='{emoji_y}-36*max(0\\,1-(t-{a:.2f})*6)':"
+                  f"enable='between(t,{a:.2f},{b:.2f})'[o{k}]")
+        last = f"o{k}"
+    graph += f";[{last}]format=yuv420p[v]"
+    audio: list[str] = []
+    if has_audio:
+        af = f"aselect='{cleanup.select_expr(segs)}',asetpts=N/SR/TB," if cutting else ""
+        if style.limpar_audio:
+            af += "afftdn=nf=-25,"
+        graph += f";[0:a]{af}loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+        audio = ["-map", "[a]", "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+    cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y",
+           "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), *inputs,
+           "-filter_complex", graph, "-map", "[v]", *audio, "-r", str(plan.fps),
+           *video_encoder(), "-movflags", "+faststart", out.name]
+    r = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, timeout=900, creationflags=_NO_WINDOW)
     if r.returncode != 0 or not out.exists():
-        raise RenderError(f"ffmpeg falhou no vertical: {r.stderr.strip()[-400:]}")
+        raise RenderError(f"ffmpeg falhou no vertical: {r.stderr.strip()[-500:]}")
     out.with_suffix(".layout.txt").write_text(layout, encoding="utf-8")
+    return {"layout": layout, "inicio_s": round(start, 2), "fim_s": round(end, 2), "duracao_s": round(final_dur, 2),
+            "acompanhou_rosto": tracked, "emojis": [c.code for c in cues], "pausas_cortadas": len(segs) - 1,
+            "fonte_legenda": font_desc, "avisos_marca": list(style.avisos)}
+
+
+def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] | None = None,
+                    layout: str = "auto", fps: int = 30, watermark: str | None = None) -> Path:
+    """Compatível com o MVP: blocos de legenda prontos, sem gancho. Usa a identidade de config/marca.yaml."""
+    from clipper.postprocess.captions import words_from_lines
+
+    words = None
+    if captions:
+        words = words_from_lines([[c.start, c.end, c.text] for c in captions], [c.text for c in captions])
+    render_plan(src, out, RenderPlan(credit=credit, words=words, layout=layout, fps=fps, watermark=watermark))
     return out

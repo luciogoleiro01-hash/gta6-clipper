@@ -89,8 +89,8 @@ class LiveSession:
                  twitch: object | None = None, kick: object | None = None, youtube: object | None = None,
                  tests: list[Target] | None = None, any_game: bool = False, pre_s: int = 30, post_s: int = 5,
                  buffer_minutes: float = 10.0, vigia_every: int = 60, youtube_every: int = 300,
-                 auto: bool = True, threshold: float = 0.55, warmup_s: int = 120, auto_pre_s: int = 25,
-                 auto_post_s: int = 10, lexicon: Lexicon | None = None,
+                 auto: bool = True, threshold: float = 0.55, warmup_s: int = 120, auto_pre_s: int = 40,
+                 auto_post_s: int = 15, lexicon: Lexicon | None = None,
                  signals_factory: Callable[[Target, Path], StreamSignals] | None = None,
                  render: bool = True, render_workers: int = 1, whisper_model: str = "small",
                  echo: Echo = print) -> None:
@@ -222,7 +222,8 @@ class LiveSession:
             return
         self.clips_today += 1
         meta = {"arquivo": str(out), "streamer": rec.label, "plataforma": rec.platform, "origem": rec.url,
-                "inicio_ms": start, "fim_ms": end, "gatilho": req.gatilho, "criado_ms": int(time.time() * 1000),
+                "inicio_ms": start, "fim_ms": end, "pico_ms": at, "gatilho": req.gatilho,
+                "criado_ms": int(time.time() * 1000),
                 **(req.extra or {})}
         with (self.data_dir / "clipes" / "clipes.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(meta, ensure_ascii=False) + "\n")

@@ -102,6 +102,9 @@ EMOJI_RULES: list[tuple[re.Pattern[str], str]] = [
 ]
 
 
+WEAK_EMOJIS = {"1f440", "1f914"}  # 👀 🤔: só se não houver gatilho mais forte logo em seguida
+
+
 def emoji_for(text: str) -> str | None:
     n = norm(text)
     for pat, code in EMOJI_RULES:
@@ -113,14 +116,14 @@ def emoji_for(text: str) -> str | None:
 def plan_emojis(words: Sequence[WordLike], min_gap: float = 4.0, show: float = 1.3,
                 available: set[str] | None = None) -> list[EmojiCue]:
     avail = available if available is not None else {p.stem for p in EMOJI_DIR.glob("*.png")}
+    found = [(w.start, c) for w in words if (c := emoji_for(w.text)) and c in avail]
     cues: list[EmojiCue] = []
-    for w in words:
-        code = emoji_for(w.text)
-        if not code or code not in avail:
+    for t, code in found:
+        if code in WEAK_EMOJIS and any(c not in WEAK_EMOJIS and t < t2 <= t + 1.5 for t2, c in found):
             continue
-        if cues and w.start - cues[-1].start < min_gap:
+        if cues and t - cues[-1].start < min_gap:
             continue
-        cues.append(EmojiCue(w.start, w.start + show, code))
+        cues.append(EmojiCue(t, t + show, code))
     return cues
 
 
