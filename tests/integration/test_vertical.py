@@ -41,7 +41,7 @@ def test_vertical_has_size_audio_and_requires_credit(tmp_path: Path) -> None:
     assert (v["width"], v["height"]) == (1080, 1920)
     assert any(s["codec_type"] == "audio" for s in info["streams"])
     assert 5.0 <= float(info["format"]["duration"]) <= 7.0
-    assert (tmp_path / "corte_vertical.credito.txt").read_text(encoding="utf-8") == "@Cross · YouTube"
+    assert (tmp_path / "corte_vertical.credito.txt").read_text(encoding="utf-8") == "@CROSS · YOUTUBE"
     assert "NÃO ACREDITO" in (tmp_path / "corte_vertical.ass").read_text(encoding="utf-8")
     with pytest.raises(RenderError):
         render_vertical(src, tmp_path / "sem_credito.mp4", "")
@@ -84,14 +84,23 @@ def test_titles_and_credit() -> None:
 
 
 def test_stack_layout_geometry() -> None:
-    from clipper.postprocess.vertical import Box, build_filter, facecam_crop, top_height
+    from clipper.postprocess.vertical import Box, build_filter, facecam_crop, fit_aspect, top_height
 
-    cam = Box(2, 318, 246, 136)  # moldura real da facecam do Gaules (720p)
+    moldura = Box(2, 318, 246, 136)  # moldura real da facecam do Gaules (720p)
+    cam = fit_aspect(moldura, 111, 434, 1080 / 960)  # recorte meio a meio centrado no rosto
+    assert abs(cam.w / cam.h - 1080 / 960) < 0.05
+    assert moldura.x <= cam.x and cam.x + cam.w <= moldura.x + moldura.w
+    assert cam.x <= 111 <= cam.x + cam.w  # o rosto fica dentro do recorte
     th = top_height(cam)
-    assert 580 <= th <= 900 and th % 2 == 0
+    assert th == 960
     vf = build_filter("stack", "c.txt", None, "l.ass", cam, 1280, 720)
-    assert "vstack=inputs=2" in vf and f"scale=1080:{th}" in vf and f"scale=1080:{1920 - th}" in vf
-    assert "subtitles='l.ass'" in vf and "drawtext=textfile='c.txt'" in vf
+    assert "vstack=inputs=2" in vf and "scale=1080:960" in vf
+    assert "subtitles='l.ass'" in vf and "drawtext=textfile='c.txt'" in vf and "y=1750" in vf
+    from clipper.postprocess.vertical import gameplay_x
+
+    gx = gameplay_x(1280, 810, moldura)  # câmera à esquerda: o jogo começa depois da moldura
+    assert gx >= moldura.x + moldura.w and gx + 810 <= 1280
+    assert gameplay_x(1280, 810, Box(1100, 400, 170, 120)) + 810 <= 1100  # câmera à direita
     est = facecam_crop(Box(68, 382, 86, 86), 1280, 720)
     assert est.x >= 0 and est.y >= 0 and est.x + est.w <= 1280 and est.y + est.h <= 720
 

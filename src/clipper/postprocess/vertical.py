@@ -24,12 +24,14 @@ from clipper.tools import ffmpeg_has_encoder, ffmpeg_path
 W, H = 1080, 1920
 VIDEO_H = 608  # 1080 × 9/16
 VIDEO_Y = (H - VIDEO_H) // 2
-TOP_H = 768    # facecam no layout stack
+TOP_H = 960    # facecam no layout stack: meio a meio, como os cortes de podcast/react
 BOTTOM_H = H - TOP_H
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
+# Fonte grossa e condensada, no estilo dos cortes (Impact no Windows); depois Arial Bold.
 FONT_CANDIDATES = [
-    "C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arial.ttf",
+    "C:/Windows/Fonts/impact.ttf", "C:/Windows/Fonts/arialbd.ttf",
+    "C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arial.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/Library/Fonts/Arial Bold.ttf",
 ]
 
@@ -166,19 +168,38 @@ def facecam_crop(face: Box, fw: int, fh: int, aspect: float = W / TOP_H) -> Box:
     return Box(int(x) // 2 * 2, int(y) // 2 * 2, int(w) // 2 * 2, int(h) // 2 * 2)
 
 
-def choose_layout(src: Path) -> tuple[str, Box | None]:
+def choose_layout_full(src: Path) -> tuple[str, Box | None, Box | None]:
+    """(layout, recorte da câmera, área da facecam na tela — para o jogo não mostrar a moldura)."""
     det = detect_face(src)
     if det is None:
-        return "blur", None
+        return "blur", None, None
     face, fw, fh = det
     if face.w > fw * 0.16:  # rosto grande: live de câmera (conversa, IRL)
-        return "center", None
-    return "stack", find_overlay(src, face, fw, fh) or facecam_crop(face, fw, fh)
+        return "center", None, None
+    area = find_overlay(src, face, fw, fh) or facecam_crop(face, fw, fh)
+    cx, cy = face.x + face.w / 2, face.y + face.h * 0.6
+    return "stack", fit_aspect(area, cx, cy, W / TOP_H), area
 
 
-def top_height(cam: Box) -> int:
-    """Altura da faixa da câmera: a proporção da moldura, entre 30% e 47% da tela."""
-    return int(min(900, max(580, W * cam.h / max(cam.w, 1)))) // 2 * 2
+def choose_layout(src: Path) -> tuple[str, Box | None]:
+    layout, cam, _ = choose_layout_full(src)
+    return layout, cam
+
+
+def top_height(cam: Box | None = None) -> int:
+    """Câmera em cima ocupando metade da tela (estilo de referência do operador, 17/11)."""
+    return TOP_H
+
+
+def fit_aspect(box: Box, focus_x: float, focus_y: float, aspect: float) -> Box:
+    """Maior recorte dentro de `box` na proporção `aspect`, centrado no rosto (focus)."""
+    if box.w / box.h > aspect:
+        w, h = box.h * aspect, box.h
+    else:
+        w, h = box.w, box.w / aspect
+    x = min(max(box.x, focus_x - w / 2), box.x + box.w - w)
+    y = min(max(box.y, focus_y - h / 2), box.y + box.h - h)
+    return Box(int(x) // 2 * 2, int(y) // 2 * 2, int(w) // 2 * 2, int(h) // 2 * 2)
 
 
 def find_font() -> str | None:
@@ -209,8 +230,8 @@ def ass_time(t: float) -> str:
     return f"{int(h)}:{int(m):02d}:{s:05.2f}"
 
 
-def write_ass(captions: list[Caption], path: Path, font_name: str = "Arial", margin_v: int | None = None) -> Path:
-    """Legenda grande, centralizada, contorno preto (estilo cortes)."""
+def write_ass(captions: list[Caption], path: Path, font_name: str = "Impact", margin_v: int | None = None) -> Path:
+    """Legenda amarela em maiúsculas, contorno preto e sombra, centralizada (estilo dos cortes)."""
     if margin_v is None:
         margin_v = H - (VIDEO_Y + VIDEO_H) - 170
     head = (
@@ -218,8 +239,9 @@ def write_ass(captions: list[Caption], path: Path, font_name: str = "Arial", mar
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, "
         "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Corte,{font_name},84,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,"
-        f"6,2,2,60,60,{margin_v},1\n\n"
+        # cores ASS em &HAABBGGRR: amarelo #FFE600 = &H0000E6FF
+        f"Style: Corte,{font_name},86,&H0000E6FF,&H0000E6FF,&H00000000,&H96000000,-1,0,0,0,100,100,1,0,1,"
+        f"5,3,2,50,50,{margin_v},1\n\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = []
@@ -230,21 +252,32 @@ def write_ass(captions: list[Caption], path: Path, font_name: str = "Arial", mar
     return path
 
 
+def gameplay_x(src_w: int, gw: int, avoid: Box | None) -> int:
+    """Início do recorte do jogo: centralizado, mas empurrado para longe da facecam se ela estiver na lateral."""
+    gx = max(0, (src_w - gw) // 2)
+    if avoid is None:
+        return gx
+    if avoid.x + avoid.w / 2 < src_w / 2 and avoid.x + avoid.w > gx:   # câmera à esquerda
+        gx = min(avoid.x + avoid.w + 4, src_w - gw)
+    elif avoid.x + avoid.w / 2 >= src_w / 2 and avoid.x < gx + gw:     # câmera à direita
+        gx = max(0, avoid.x - 4 - gw)
+    return gx // 2 * 2
+
+
 def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str | None,
-                 cam: Box | None = None, src_w: int = 1280, src_h: int = 720) -> str:
+                 cam: Box | None = None, src_w: int = 1280, src_h: int = 720, avoid: Box | None = None) -> str:
     fontopt = f":fontfile='{_ff_escape(font)}'" if font else ""
-    credit_y = {"blur": VIDEO_Y - 150, "stack": TOP_H - 40}.get(layout, 140)
+    credit_y = H - 170  # @ do canal embaixo, discreto (como no estilo de referência)
     if layout == "stack" and cam is not None:
         th = top_height(cam)
         bh = H - th
-        credit_y = th - 40
         # recorta a moldura na proporção da faixa (sem distorcer), centralizado
         want = W / th
         cw, ch = (cam.w, int(cam.w / want)) if cam.w / cam.h < want else (int(cam.h * want), cam.h)
         cw, ch = min(cw, cam.w) // 2 * 2, min(ch, cam.h) // 2 * 2
         cx, cy = cam.x + (cam.w - cw) // 2, cam.y + (cam.h - ch) // 2
         gw = min(src_w, int(src_h * W / bh) // 2 * 2)  # recorte do jogo na proporção da faixa de baixo
-        gx = max(0, (src_w - gw) // 2)
+        gx = gameplay_x(src_w, gw, avoid)
         chain = (f"[0:v]split=2[a][b];"
                  f"[a]crop={cw}:{ch}:{cx}:{cy},scale={W}:{th}[top];"
                  f"[b]crop={gw}:{src_h}:{gx}:0,scale={W}:{bh}[bot];"
@@ -256,10 +289,12 @@ def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str 
                  f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma=28,"
                  f"eq=brightness=-0.12[bg];"
                  f"[b]scale={W}:-2[fg];[bg][fg]overlay=0:{VIDEO_Y}[v0]")
-    chain += (f";[v0]drawtext=textfile='{credit_file}'{fontopt}:fontsize=50:fontcolor=white:"
-              f"box=1:boxcolor=black@0.55:boxborderw=20:x=(w-tw)/2:y={credit_y}[v1]")
+    chain += (f";[v0]drawtext=textfile='{credit_file}'{fontopt}:fontsize=52:fontcolor=white@0.85:"
+              f"borderw=3:bordercolor=black@0.6:shadowx=2:shadowy=2:shadowcolor=black@0.5:"
+              f"x=(w-tw)/2:y={credit_y}[v1]")
     if ass_file:
-        chain += f";[v1]subtitles='{ass_file}'[v]"
+        fontsdir = f":fontsdir='{_ff_escape(str(Path(font).parent))}'" if font else ""
+        chain += f";[v1]subtitles='{ass_file}'{fontsdir}[v]"
     else:
         chain += ";[v1]null[v]"
     return chain
@@ -287,20 +322,17 @@ def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] |
     workdir = out.parent
     workdir.mkdir(parents=True, exist_ok=True)
     credit_file = out.with_suffix(".credito.txt")
-    credit_file.write_text(credit.strip(), encoding="utf-8")
-    cam = None
-    if layout == "auto":
-        layout, cam = choose_layout(src)
-    elif layout == "stack":
-        layout, cam = choose_layout(src)
-        if layout != "stack":
-            layout = "blur"
+    credit_file.write_text(credit.strip().upper(), encoding="utf-8")
+    cam = area = None
+    if layout in ("auto", "stack"):
+        found, cam, area = choose_layout_full(src)
+        layout = found if layout == "auto" or found == "stack" else "blur"
     src_w, src_h = _probe_size(src) if layout == "stack" else (1280, 720)
     ass_name = None
     if captions:
-        margin = {"stack": H - (top_height(cam) if cam else TOP_H) - 330, "center": 420}.get(layout)
+        margin = {"stack": H - TOP_H + 14, "center": 520}.get(layout)
         ass_name = write_ass(captions, out.with_suffix(".ass"), margin_v=margin).name
-    vf = build_filter(layout, credit_file.name, find_font(), ass_name, cam, src_w, src_h)
+    vf = build_filter(layout, credit_file.name, find_font(), ass_name, cam, src_w, src_h, area)
     cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src.resolve()),
            "-filter_complex", vf, "-map", "[v]", "-map", "0:a:0?", "-r", str(fps),
            *video_encoder(), "-pix_fmt", "yuv420p",
