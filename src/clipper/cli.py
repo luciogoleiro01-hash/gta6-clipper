@@ -52,8 +52,32 @@ def doctor(as_json: bool = typer.Option(False, "--json")) -> None:
     else:
         for c in checks:
             typer.echo(f"{'ok ' if c['ok'] else 'ERRO'}  {c['name']:<11} {c['detail']}")
+        for line in quality_report():
+            typer.echo(f"     {line}")
     if not all(c["ok"] for c in checks):
         raise typer.Exit(EXIT_MISSING_DEP)
+
+
+def quality_report() -> list[str]:
+    """Situação dos recursos da Fase D (spec 002): rosto, emojis, fonte, identidade visual e IA de curadoria."""
+    from clipper.postprocess import curation, reframe
+    from clipper.postprocess.captions import EMOJI_DIR
+    from clipper.postprocess.style import DEFAULT_PATH, load_style
+    from clipper.postprocess.vertical import caption_font
+
+    lines = []
+    det = "YuNet" if reframe.YUNET.is_file() else "Haar (modelo YuNet não encontrado em models/)"
+    lines.append(f"Rosto: {det}")
+    lines.append(f"Emojis: {len(list(EMOJI_DIR.glob('*.png')))} disponíveis")
+    cf = caption_font()
+    lines.append(f"Fonte da legenda: {cf[1] if cf else 'Impact (coloque a Pricedown em fonts/)'}")
+    st = load_style()
+    lines.append(f"Identidade visual: {DEFAULT_PATH.name}" + (f" — {len(st.avisos)} aviso(s): " + "; ".join(st.avisos)
+                                                           if st.avisos else " ok"))
+    prov = curation.provider()
+    nomes = {"claude": "Claude (ANTHROPIC_API_KEY)", "ollama": "Ollama local", "regras": "regras locais (sem IA)"}
+    lines.append(f"Curadoria: {nomes.get(prov, prov)}")
+    return lines
 
 
 class _Cached:
@@ -431,6 +455,8 @@ def preparar() -> None:
     typer.echo(f"Máquina: {prof.threads} threads → até {prof.max_lives} lives, legenda modelo '{prof.whisper_model}'")
     typer.echo(f"ffmpeg: {ffmpeg_path()}")
     typer.echo("Encoder do vertical: " + ("h264_amf (placa AMD)" if "h264_amf" in video_encoder() else "libx264 (CPU)"))
+    for line in quality_report():
+        typer.echo(line)
     if not transcriber.available():
         typer.echo("AVISO: legenda automática não instalada; clipes sairão sem legenda.", err=True)
         raise typer.Exit(4)
