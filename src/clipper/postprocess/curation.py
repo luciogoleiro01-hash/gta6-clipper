@@ -146,8 +146,8 @@ def local_hook(words: Sequence[WordLike], start: float, end: float, nome: str = 
         score = 2 * sum(is_keyword(w.text) for w in s) + txt.count("!") + (2 if 3 <= n <= 8 else 0)
         if score > best_score:
             best, best_score = txt, score
-    if not best:
-        return f"OLHA O QUE ACONTECEU COM {nome.upper()}".strip() if nome else "OLHA O QUE ACONTECEU NA LIVE"
+    if not best or best_score < 3:  # nenhuma frase forte: gancho genérico em vez de frase solta sem sentido
+        return f"{nome.upper()} NÃO ACREDITOU NISSO" if nome else "OLHA O QUE ACONTECEU NA LIVE"
     t = re.sub(r"\s+", " ", best).strip(" .,…-").upper()
     if len(t) > 45:
         t = t[:42].rsplit(" ", 1)[0] + "…"

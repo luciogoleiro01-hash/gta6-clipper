@@ -60,8 +60,8 @@ def norm(text: str) -> str:
 KEYWORDS = {
     # reação
     "caraca", "caramba", "nossa", "mds", "socorro", "mano", "vei", "brabo", "insano", "absurdo", "surreal",
-    "incrivel", "lindo", "perfeito", "bizarro", "doideira", "loucura", "louco", "maluco", "uau", "nao", "naoo",
-    "sim", "corre", "fuga", "foge", "cuidado", "morreu", "morri", "mataram", "matou", "explodiu", "bugou", "bug",
+    "incrivel", "lindo", "perfeito", "bizarro", "doideira", "loucura", "louco", "maluco", "uau", "naoo",
+    "corre", "fuga", "foge", "cuidado", "morreu", "morri", "mataram", "matou", "explodiu", "bugou", "bug",
     "gol", "ganhei", "ganhamos", "venci", "perdi", "perdemos", "clipa", "clip", "omg", "wow", "insane", "crazy",
     "run", "dead", "help",
     # GTA
@@ -99,6 +99,7 @@ EMOJI_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^(raiva|odio|irritado|puto)$"), "1f621"),                              # 😡
     (re.compile(r"^(mapa|gigante|enorme|tamanho)$"), "1f92f"),                           # 🤯
     (re.compile(r"^(sera|pensa|pensando|hmm)$"), "1f914"),                               # 🤔
+    (re.compile(r"^(gracas|amem|aleluia|obrigado)$"), "1f64f"),                          # 🙏
 ]
 
 
