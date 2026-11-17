@@ -36,6 +36,55 @@ FONT_CANDIDATES = [
 ]
 
 
+# Fonte da legenda no estilo GTA. O arquivo NÃO vai para o repositório (a licença da Typodermic não
+# permite redistribuir a fonte): o operador baixa e coloca em `fonts/`. Sem ela, fica a Impact.
+PROJECT_FONTS = Path(__file__).resolve().parents[3] / "fonts"
+CAPTION_FONT_HINTS = ("pricedown",)
+
+
+def font_family(path: Path) -> str | None:
+    """Nome da família (tabela `name`, ID 1) de um .ttf/.otf, que é o que a legenda ASS usa."""
+    import struct
+
+    try:
+        data = path.read_bytes()
+        num = struct.unpack(">H", data[4:6])[0]
+        for i in range(num):
+            tag, _cs, off, _ln = struct.unpack(">4sIII", data[12 + 16 * i: 28 + 16 * i])
+            if tag != b"name":
+                continue
+            _fmt, count, str_off = struct.unpack(">HHH", data[off: off + 6])
+            found: dict[int, str] = {}
+            for j in range(count):
+                plat, _enc, _lang, nid, ln, so = struct.unpack(">HHHHHH", data[off + 6 + 12 * j: off + 18 + 12 * j])
+                if nid != 1:
+                    continue
+                raw = data[off + str_off + so: off + str_off + so + ln]
+                found.setdefault(plat, raw.decode("utf-16-be" if plat in (0, 3) else "latin-1", errors="ignore"))
+            name = found.get(3) or found.get(0) or found.get(1)
+            return name.strip() if name else None
+    except (OSError, struct.error):
+        return None
+    return None
+
+
+def caption_font() -> tuple[Path, str] | None:
+    """Pricedown (ou o arquivo em `LEGENDA_FONTE`) se estiver em fonts/ ou instalada no Windows."""
+    forced = os.environ.get("LEGENDA_FONTE", "").strip()
+    candidates: list[Path] = [Path(forced)] if forced else []
+    dirs = [PROJECT_FONTS, Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/Windows/Fonts",
+            Path("C:/Windows/Fonts")]
+    for d in dirs:
+        if d.is_dir():
+            candidates += sorted(f for f in d.iterdir() if f.suffix.lower() in (".otf", ".ttf")
+                                 and any(h in f.name.lower() for h in CAPTION_FONT_HINTS))
+    for f in candidates:
+        fam = font_family(f) if f.is_file() else None
+        if fam:
+            return f, fam
+    return None
+
+
 class RenderError(RuntimeError):
     pass
 
@@ -278,7 +327,7 @@ def watermark_text() -> str:
 
 def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str | None,
                  cam: Box | None = None, src_w: int = 1280, src_h: int = 720, avoid: Box | None = None,
-                 watermark_file: str | None = None) -> str:
+                 watermark_file: str | None = None, captions_fontsdir: str | None = None) -> str:
     fontopt = f":fontfile='{_ff_escape(font)}'" if font else ""
     credit_y = CREDIT_Y
     if layout == "stack" and cam is not None:
@@ -310,7 +359,8 @@ def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str 
                   f"fontcolor=white@0.35:borderw=1:bordercolor=black@0.2:x=(w-tw)/2:y={WATERMARK_Y}")
     chain += "[v1]"
     if ass_file:
-        fontsdir = f":fontsdir='{_ff_escape(str(Path(font).parent))}'" if font else ""
+        fdir = captions_fontsdir or (str(Path(font).parent) if font else None)
+        fontsdir = f":fontsdir='{_ff_escape(fdir)}'" if fdir else ""
         chain += f";[v1]subtitles='{ass_file}'{fontsdir}[v]"
     else:
         chain += ";[v1]null[v]"
@@ -354,8 +404,15 @@ def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] |
     ass_name = None
     if captions:
         margin = {"stack": H - TOP_H + 14, "center": 520}.get(layout)
-        ass_name = write_ass(captions, out.with_suffix(".ass"), margin_v=margin).name
-    vf = build_filter(layout, credit_file.name, find_font(), ass_name, cam, src_w, src_h, area, mark_name)
+        cf = caption_font()
+        ass_name = write_ass(captions, out.with_suffix(".ass"), font_name=cf[1] if cf else "Impact",
+                             margin_v=margin).name
+        out.with_suffix(".fonte.txt").write_text(f"{cf[1]} ({cf[0]})" if cf else "Impact", encoding="utf-8")
+        captions_dir = str(cf[0].parent) if cf else None
+    else:
+        captions_dir = None
+    vf = build_filter(layout, credit_file.name, find_font(), ass_name, cam, src_w, src_h, area, mark_name,
+                      captions_fontsdir=captions_dir)
     cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src.resolve()),
            "-filter_complex", vf, "-map", "[v]", "-map", "0:a:0?", "-r", str(fps),
            *video_encoder(), "-pix_fmt", "yuv420p",

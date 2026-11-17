@@ -28,3 +28,7 @@ data/
 .DS_Store
 .idea/
 .vscode/
+
+# Fontes com licença que proíbe redistribuição (ver fonts/LEIA-ME.md)
+fonts/*
+!fonts/LEIA-ME.md

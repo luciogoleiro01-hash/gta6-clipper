@@ -155,3 +155,24 @@ def test_caption_edit_keeps_times_and_rerenders(tmp_path: Path, monkeypatch: pyt
     assert [c.text for c in seen["caps"]] == ["olha isso", "não acredito"]
     assert read_meta(src)["transcricao"] == "olha isso não acredito"
     assert "não acredito" in (tmp_path / "e_vertical.ass").read_text(encoding="utf-8").lower()
+
+
+def test_caption_font_found_in_project_fonts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+
+    from clipper.postprocess import vertical
+
+    dejavu = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+    if not dejavu.exists():
+        pytest.skip("sem fonte de teste")
+    assert vertical.font_family(dejavu) == "DejaVu Sans"
+    fonts = tmp_path / "fonts"
+    fonts.mkdir()
+    shutil.copy(dejavu, fonts / "pricedown bl.ttf")  # simula a Pricedown baixada pelo operador
+    monkeypatch.setattr(vertical, "PROJECT_FONTS", fonts)
+    monkeypatch.delenv("LEGENDA_FONTE", raising=False)
+    assert vertical.caption_font() == (fonts / "pricedown bl.ttf", "DejaVu Sans")
+    src = _clip(tmp_path / "f.mp4", 2)
+    render_vertical(src, tmp_path / "f_vertical.mp4", "@Fulano · Twitch", [Caption(0, 1.5, "vai ter um cara")],
+                    layout="blur")
+    assert "Style: Corte,DejaVu Sans," in (tmp_path / "f_vertical.ass").read_text(encoding="utf-8")
