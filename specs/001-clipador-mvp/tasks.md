@@ -49,6 +49,13 @@ Estimativas em horas de uma pessoa. Total P1 ≈ 30 h → precisa de 2 pessoas o
 - [x] **T036 [US1b]** Ranking unificado: clientes Twitch/YouTube/Kick, `clipper top` (tabela, `--json`, `--watch`, histórico em JSONL), testes com respostas gravadas — `discovery/{models,twitch,youtube,kick,ranking}.py`, `cli.py` · 3 h
 - [x] **T037 [US1b]** Top Brasil no ranking (`--brasil N`), idioma estimado pelo título, dedupe entre buscas, atalho do Windows com as duas visões · 1,5 h
 - [x] **T038 [US1c]** Lista de vigia: `config/vigia.yaml` (8 streamers BR conferidos), estado por plataforma (ao vivo GTA VI / outro jogo / agendada / offline / não encontrado), alerta com bipe na transição, orçamento de cota do YouTube, atalho do Windows · 3 h
+### Replanejamento 17/11 (prazo real: 18/11 06:30, live do Cross)
+
+- [ ] **T040 [US1]** Fase A — `clipper ao-vivo`: vigia → grava automaticamente quem entrar em GTA VI (streamlink/yt-dlp → ffmpeg segmentos de 2 s com horário real, buffer de 10 min), tecla para clipar os últimos 35 s, `--teste URL` para ensaiar com qualquer live; ffmpeg no instalador do Windows · até 15h
+- [ ] **T041 [US2]** Fase B — chat da Twitch (IRC anônimo), chat do YouTube (`yt-dlp` live_chat), volume por segmento, scorer (R6) gerando candidatos automáticos · até 18h
+- [ ] **T042 [US3][US4]** Fase C — vertical 9:16 + crédito + legenda (faster-whisper CPU), página local de aprovação · até 21h
+- [ ] **T043** Ensaio 21h–23h com lives reais; roteiro de instalação no PC de produção
+
 - [ ] **T033 [US1]** `Ingestor`: subprocesso streamlink/yt-dlp → ffmpeg segment; nomeia `seg_<ms>.ts`; reconexão com backoff exponencial (1 s → 60 s); emite `SegmentClosed` (watch do diretório com `watchfiles`) — `ingest/ingestor.py` · 3 h
 - [ ] **T034 [P] [US1]** `BufferPruner` + alerta de disco — `ingest/pruner.py` · 0,5 h
 - [ ] **T035 [US1]** `Supervisor`: cria/destroi `StreamTask` por evento; encerra subprocessos limpo em SIGINT/SIGTERM; retoma lives `recording` do banco ao reiniciar (NFR-005) — `supervisor.py` · 2 h

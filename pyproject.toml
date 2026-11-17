@@ -21,6 +21,7 @@ dependencies = [
     "python-ulid>=2",
     "streamlink>=7",
     "yt-dlp",
+    "imageio-ffmpeg>=0.5",  # ffmpeg de reserva se o winget não estiver disponível
 ]
 
 [project.optional-dependencies]

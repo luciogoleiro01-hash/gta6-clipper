@@ -292,6 +292,69 @@ def top(
         asyncio.run(main())
 
 
+@app.command("ao-vivo")
+def ao_vivo(
+    vigia: str = typer.Option("config/vigia.yaml", "--vigia", help="Lista de vigia ('' desliga)"),
+    teste: list[str] = typer.Option([], "--teste", "-t",
+                                    help="Gravar este link agora, de qualquer jogo, para ensaiar (repita para vários)"),
+    qualquer_jogo: bool = typer.Option(False, "--qualquer-jogo",
+                                       help="Gravar streamers da vigia ao vivo em qualquer jogo (ensaio)"),
+    max_lives: int = typer.Option(0, "--max-lives", help="Máximo de lives gravando juntas (0 = automático)"),
+    antes: int = typer.Option(30, "--antes", help="Segundos antes do aperto da tecla"),
+    depois: int = typer.Option(5, "--depois", help="Segundos depois do aperto da tecla"),
+    buffer_min: float = typer.Option(10, "--buffer-min", help="Minutos guardados de cada live"),
+    data_dir: str = typer.Option("data", "--dados"),
+) -> None:
+    """Modo ao vivo: grava quem da vigia entrar em GTA VI e corta quando você apertar a tecla (T040)."""
+    import asyncio
+    import os
+    from pathlib import Path
+
+    import httpx
+
+    from clipper.discovery.kick import KickDiscovery
+    from clipper.discovery.twitch import TwitchDiscovery
+    from clipper.discovery.watchlist import load_watchlist
+    from clipper.discovery.youtube import YouTubeDiscovery
+    from clipper.env import load_dotenv
+    from clipper.live import LiveSession, start_key_reader, target_from_url
+    from clipper.tools import ffmpeg_path, machine_profile
+
+    load_dotenv()
+    try:
+        ff = ffmpeg_path()
+    except RuntimeError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(4) from e
+    prof = machine_profile()
+    lives = max_lives or prof.max_lives
+    try:
+        tests = [target_from_url(u) for u in teste]
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    entries = load_watchlist(vigia) if vigia else []
+    typer.echo(f"GTA6 Clipper — modo ao vivo · {prof.threads} threads → até {lives} lives · ffmpeg: {ff}")
+    if entries:
+        modo = " · QUALQUER JOGO (ensaio)" if qualquer_jogo else ""
+        typer.echo(f"Vigia: {len(entries)} streamers ({vigia}){modo}")
+
+    async def main() -> None:
+        async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "gta6-clipper/0.1"}) as c:
+            tw = TwitchDiscovery(c, os.getenv("TWITCH_CLIENT_ID", ""), os.getenv("TWITCH_CLIENT_SECRET", ""))
+            kk = KickDiscovery(c, os.getenv("KICK_CLIENT_ID", ""), os.getenv("KICK_CLIENT_SECRET", ""))
+            yt = YouTubeDiscovery(c, os.getenv("YOUTUBE_API_KEY", ""))
+            session = LiveSession(Path(data_dir), lives, entries=entries, twitch=tw, kick=kk, youtube=yt,
+                                  tests=tests, any_game=qualquer_jogo, pre_s=antes, post_s=depois,
+                                  buffer_minutes=buffer_min, echo=typer.echo)
+            keys: asyncio.Queue[str] = asyncio.Queue()
+            start_key_reader(asyncio.get_running_loop(), keys)
+            await session.run(keys)
+
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(main())
+
+
 def _todo(task: str) -> None:
     typer.echo(f"Ainda não implementado ({task}).", err=True)
     raise typer.Exit(EXIT_NOT_IMPLEMENTED)

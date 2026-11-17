@@ -1,0 +1,157 @@
+"""Gravador de uma live: fonte (streamlink/yt-dlp) → ffmpeg → segmentos .ts de 2 s (FR-003, FR-004).
+
+Roda em uma thread própria com processos externos ligados por pipe, o que funciona igual no Windows e
+no Linux. Cada reconexão grava numa subpasta nova (`run_N`), para não misturar linhas do tempo.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from clipper.ingest.buffer import Segment, SegmentBuffer
+from clipper.tools import ffmpeg_path, py_module
+
+QUALITY = "720p60,720p,best"
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+
+
+def source_command(platform: str, url: str) -> list[str]:
+    """Comando que escreve o vídeo da live (MPEG-TS) na saída padrão."""
+    if platform == "kick":
+        return [*py_module("yt_dlp"), "--quiet", "--no-warnings", "--no-part", "--hls-use-mpegts",
+                "--ffmpeg-location", ffmpeg_path(), "-f", "best[height<=720]/best", "-o", "-", url]
+    return [*py_module("streamlink"), "--stdout", "--loglevel", "error", "--hls-live-edge", "3", url, QUALITY]
+
+
+def segmenter_command(out_dir: Path, segment_seconds: int = 2) -> list[str]:
+    return [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-fflags", "+genpts",
+            "-i", "pipe:0", "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy",
+            "-f", "segment", "-segment_time", str(segment_seconds), "-segment_format", "mpegts",
+            "-segment_list", str(out_dir / "list.csv"), "-segment_list_type", "csv",
+            "-segment_list_flags", "+live", str(out_dir / "seg_%06d.ts")]
+
+
+class Recorder:
+    def __init__(self, key: str, label: str, platform: str, url: str, base_dir: Path,
+                 buffer_minutes: float = 10.0, max_reconnects: int = 10,
+                 source_cmd: list[str] | None = None) -> None:
+        self.key, self.label, self.platform, self.url = key, label, platform, url
+        self.base_dir = base_dir
+        self.buffer_minutes = buffer_minutes
+        self.max_reconnects = max_reconnects
+        self._source_cmd = source_cmd
+        self.state = "parado"
+        self.reconnects = 0
+        self.last_error = ""
+        self.started_at = time.time()
+        self._runs: list[SegmentBuffer] = []
+        self._stop = threading.Event()
+        self._procs: list[subprocess.Popen] = []
+        self._lock = threading.Lock()
+        self._thread = threading.Thread(target=self._loop, name=f"rec-{key}", daemon=True)
+
+    # ---------- ciclo de vida ----------
+    def start(self) -> None:
+        self.state = "iniciando"
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._kill()
+        self.state = "parado"
+
+    def alive(self) -> bool:
+        return self._thread.is_alive()
+
+    def _kill(self) -> None:
+        for p in self._procs:
+            if p.poll() is None:
+                p.terminate()
+        for p in self._procs:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        self._procs = []
+
+    def _loop(self) -> None:
+        attempt = 0
+        while not self._stop.is_set():
+            run_dir = self.base_dir / f"run_{len(self._runs) + 1}"
+            run_dir.mkdir(parents=True, exist_ok=True)
+            with self._lock:
+                self._runs.append(SegmentBuffer(run_dir, self.buffer_minutes))
+            src_cmd = self._source_cmd or source_command(self.platform, self.url)
+            started = time.time()
+            try:
+                with (run_dir / "fonte.log").open("w", encoding="utf-8") as src_log, \
+                        (run_dir / "ffmpeg.log").open("w", encoding="utf-8") as ff_log:
+                    src = subprocess.Popen(src_cmd, stdout=subprocess.PIPE, stderr=src_log,
+                                           creationflags=_NO_WINDOW)
+                    seg = subprocess.Popen(segmenter_command(run_dir), stdin=src.stdout,
+                                           stdout=subprocess.DEVNULL, stderr=ff_log, creationflags=_NO_WINDOW)
+                    if src.stdout:
+                        src.stdout.close()  # o ffmpeg é o único leitor do pipe
+                    self._procs = [src, seg]
+                    self.state = "gravando"
+                    seg.wait()
+                    if src.poll() is None:
+                        src.terminate()
+            except Exception as e:  # noqa: BLE001
+                self.last_error = str(e)
+            finally:
+                self._kill()
+            if self._stop.is_set():
+                break
+            self.last_error = self.last_error or _tail(run_dir / "fonte.log") or _tail(run_dir / "ffmpeg.log")
+            if time.time() - started > 120:
+                attempt = 0  # gravou por um tempo: conta como queda nova, não como falha seguida
+            attempt += 1
+            self.reconnects += 1
+            if attempt > self.max_reconnects:
+                self.state = "falhou"
+                return
+            self.state = "reconectando"
+            self._stop.wait(min(60, 2 ** attempt))
+        self.state = "parado"
+
+    # ---------- buffer ----------
+    def poll(self) -> list[Segment]:
+        """Lê segmentos novos e apaga os antigos. Chamar ~1x por segundo."""
+        with self._lock:
+            runs = list(self._runs)
+        new: list[Segment] = []
+        for b in runs:
+            new += b.poll()
+            b.prune()
+        return new
+
+    def select(self, start_ms: int, end_ms: int) -> list[Segment]:
+        with self._lock:
+            runs = list(self._runs)
+        out: list[Segment] = []
+        for b in runs:
+            out += b.select(start_ms, end_ms)
+        return sorted(out, key=lambda s: s.start_ms)
+
+    def latest_ms(self) -> int | None:
+        with self._lock:
+            vals = [b.latest_ms() for b in self._runs]
+        vals = [v for v in vals if v]
+        return max(vals) if vals else None
+
+    def buffered_seconds(self) -> int:
+        with self._lock:
+            segs = [s for b in self._runs for s in b.segments()]
+        return int(sum(s.end_ms - s.start_ms for s in segs) / 1000)
+
+
+def _tail(path: Path, n: int = 300) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()[-n:]
+    except OSError:
+        return ""

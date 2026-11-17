@@ -178,7 +178,16 @@ O `ResourceGovernor` mede a profundidade da fila de render a cada 10 s; se passa
 
 | Exceção | Artigo | Por que é necessária | Alternativa mais simples rejeitada porque |
 |---|---|---|---|
-| Adaptador opcional `chat-downloader` para chat do YouTube | IV.1 | A cota padrão da YouTube Data API não sustenta leitura de chat de várias lives por 48 h | Sem chat, o detector perde ~70 % do peso no YouTube. Fica **desligado por padrão**, com aviso no log ao ligar, e o operador assume o risco. |
+| Chat do YouTube lido pelo `yt-dlp` (legenda `live_chat`), não pela API oficial | IV.1 | A cota padrão da YouTube Data API não sustenta leitura de chat de várias lives; 6 dos 8 streamers da vigia transmitem no YouTube | Sem chat, o detector perde ~70 % do peso no YouTube. **Decisão do operador em 17/11/2026**: ligado por padrão. Risco aceito: a leitura pode parar se o YouTube mudar a página; não afeta o canal do operador. Chat da Kick fica fora do MVP (só volume + manual). |
+
+## 9b. Ambiente de produção (decidido em 17/11/2026)
+
+| Máquina | Hardware | Lives simultâneas | Encoder vertical | Legenda |
+|---|---|---|---|---|
+| Notebook de teste | i7-7500U (4 threads), 8 GB, sem GPU dedicada | 2 | `libx264 -preset veryfast` | faster-whisper `base` CPU int8 |
+| PC de produção | Xeon X99 (20 threads), 16 GB, **AMD RX 7600** | 6 | `h264_amf` (fallback x264) | faster-whisper `small` CPU int8 |
+
+Windows 10/11. Sem CUDA (GPU AMD): a transcrição roda na CPU. O número de lives simultâneas é calculado pelo número de threads da CPU (`clipper ao-vivo --max-lives` sobrescreve). ffmpeg: `winget install Gyan.FFmpeg` no instalador, com fallback para o binário do pacote `imageio-ffmpeg`.
 
 ## 10. Riscos e mitigação
 
