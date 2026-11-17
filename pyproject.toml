@@ -3,7 +3,7 @@ name = "gta6-clipper"
 version = "0.1.0"
 description = "Clipador automático de lives da Twitch e do YouTube para o lançamento de GTA VI"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 license = { text = "MIT" }
 dependencies = [
     "httpx>=0.27",
@@ -22,10 +22,10 @@ dependencies = [
     "streamlink>=7",
     "yt-dlp",
     "imageio-ffmpeg>=0.5",  # ffmpeg de reserva se o winget não estiver disponível
+    "faster-whisper>=1.1",  # legenda automática (CPU)
 ]
 
 [project.optional-dependencies]
-asr = ["faster-whisper>=1.0"]
 titles = ["anthropic>=0.40"]
 experimental = ["chat-downloader>=0.2"]
 

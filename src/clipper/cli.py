@@ -304,6 +304,7 @@ def ao_vivo(
     depois: int = typer.Option(5, "--depois", help="Segundos depois do aperto da tecla"),
     buffer_min: float = typer.Option(10, "--buffer-min", help="Minutos guardados de cada live"),
     sem_auto: bool = typer.Option(False, "--sem-auto", help="Desliga a detecção automática (só tecla)"),
+    sem_vertical: bool = typer.Option(False, "--sem-vertical", help="Não gera o vertical com legenda"),
     limiar: float = typer.Option(0.55, "--limiar", help="Nota mínima para cortar sozinho (0 a 1)"),
     aquecimento: int = typer.Option(120, "--aquecimento",
                                     help="Segundos observando cada live antes de cortar sozinho"),
@@ -353,7 +354,9 @@ def ao_vivo(
             session = LiveSession(Path(data_dir), lives, entries=entries, twitch=tw, kick=kk, youtube=yt,
                                   tests=tests, any_game=qualquer_jogo, pre_s=antes, post_s=depois,
                                   buffer_minutes=buffer_min, auto=not sem_auto, threshold=limiar,
-                                  warmup_s=aquecimento, echo=typer.echo)
+                                  warmup_s=aquecimento, render=not sem_vertical,
+                                  render_workers=prof.render_workers, whisper_model=prof.whisper_model,
+                                  echo=typer.echo)
             keys: asyncio.Queue[str] = asyncio.Queue()
             start_key_reader(asyncio.get_running_loop(), keys)
             await session.run(keys)
@@ -373,10 +376,51 @@ def run() -> None:
     _todo("T035")
 
 
-@app.command()
-def review() -> None:
-    """Sobe a interface de revisão."""
-    _todo("T061")
+
+@app.command("preparar")
+def preparar() -> None:
+    """Baixa o modelo de legenda certo para esta máquina (rodado pelo instalador)."""
+    import time
+
+    from clipper.postprocess import transcriber
+    from clipper.postprocess.vertical import video_encoder
+    from clipper.tools import ffmpeg_path, machine_profile
+
+    prof = machine_profile()
+    typer.echo(f"Máquina: {prof.threads} threads → até {prof.max_lives} lives, legenda modelo '{prof.whisper_model}'")
+    typer.echo(f"ffmpeg: {ffmpeg_path()}")
+    typer.echo("Encoder do vertical: " + ("h264_amf (placa AMD)" if "h264_amf" in video_encoder() else "libx264 (CPU)"))
+    if not transcriber.available():
+        typer.echo("AVISO: legenda automática não instalada; clipes sairão sem legenda.", err=True)
+        raise typer.Exit(4)
+    t0 = time.time()
+    typer.echo("Baixando o modelo de legenda (só na primeira vez; pode levar alguns minutos)...")
+    transcriber._model(prof.whisper_model)
+    typer.echo(f"Modelo de legenda pronto em {time.time() - t0:.0f} s.")
+
+@app.command("revisar")
+def revisar(
+    porta: int = typer.Option(8787, "--porta"),
+    data_dir: str = typer.Option("data", "--dados"),
+    abrir: bool = typer.Option(True, "--abrir/--nao-abrir", help="Abrir o navegador automaticamente"),
+) -> None:
+    """Página para assistir, aprovar ou descartar os clipes (http://127.0.0.1:8787)."""
+    import threading
+    import webbrowser
+    from pathlib import Path
+
+    import uvicorn
+
+    from clipper.review.app import create_app
+
+    url = f"http://127.0.0.1:{porta}"
+    typer.echo(f"Página de aprovação: {url}  (deixe esta janela aberta; Ctrl+C para fechar)")
+    if abrir:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    uvicorn.run(create_app(Path(data_dir)), host="127.0.0.1", port=porta, log_level="warning")
+
+
+app.command("review", hidden=True)(revisar)
 
 
 @app.command()

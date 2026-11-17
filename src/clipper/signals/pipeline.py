@@ -79,7 +79,25 @@ class StreamSignals:
             for ts, user, text in self._yt.poll():
                 self.on_chat(ts, user, text)
         with self._lock:
-            return self.scorer.tick(now_ms)
+            cand = self.scorer.tick(now_ms)
+            z = dict(self.scorer.last_z)
+            score = self.scorer.last_score
+        self._log(now_ms, score, z, cand)
+        return cand
+
+    def _log(self, now_ms: int, score: float, z: dict[str, float], cand: Candidate | None) -> None:
+        """Uma linha por segundo em sinais.csv, para calibrar o limiar com lives reais."""
+        try:
+            path = self.dir / "sinais.csv"
+            new = not path.exists()
+            self.dir.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as f:
+                if new:
+                    f.write("ts_ms,nota,z_chat,z_reacoes,z_volume,chat_min,candidato\n")
+                f.write(f"{now_ms},{score:.3f},{z.get('chat_velocity', 0):.2f},{z.get('chat_reaction', 0):.2f},"
+                        f"{z.get('audio_peak', 0):.2f},{self.chat_per_min(now_ms)},{1 if cand else 0}\n")
+        except OSError:
+            pass
 
     def chat_per_min(self, now_ms: int) -> int:
         with self._lock:

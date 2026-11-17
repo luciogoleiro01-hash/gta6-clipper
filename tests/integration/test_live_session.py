@@ -56,7 +56,7 @@ async def test_manual_clip_end_to_end(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(recorder_mod, "source_command", lambda platform, url: fake_live_cmd(40))
     lines: list[str] = []
     session = LiveSession(tmp_path, max_lives=2, tests=[target_from_url("https://www.twitch.tv/fake")],
-                          pre_s=6, post_s=2, buffer_minutes=1, echo=lines.append)
+                          pre_s=6, post_s=2, buffer_minutes=1, render=False, echo=lines.append)
     keys: asyncio.Queue[str] = asyncio.Queue()
 
     async def drive() -> None:
@@ -114,7 +114,8 @@ async def test_auto_clip_from_chat_burst(tmp_path: Path, monkeypatch: pytest.Mon
     lx = Lexicon.load([ROOT / "config/lexicon/pt.yaml"])
     session = LiveSession(tmp_path, max_lives=1, tests=[target_from_url("https://www.twitch.tv/fake")],
                           buffer_minutes=1, auto_pre_s=6, auto_post_s=3, lexicon=lx,
-                          signals_factory=lambda t, w: FakeChatSignals(t, w, lx), echo=lines.append)
+                          signals_factory=lambda t, w: FakeChatSignals(t, w, lx), render=False,
+                          echo=lines.append)
     keys: asyncio.Queue[str] = asyncio.Queue()
 
     async def drive() -> None:

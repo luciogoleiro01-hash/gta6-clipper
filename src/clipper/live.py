@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +21,7 @@ from pathlib import Path
 from clipper.clipping.cutter import CutError, cut
 from clipper.discovery.watchlist import PLATFORM_LABEL, ChannelStatus, WatchEntry, Watchlist, check_all
 from clipper.ingest.recorder import Recorder
+from clipper.postprocess.job import process_clip, write_meta
 from clipper.signals.lexicon import Lexicon
 from clipper.signals.pipeline import StreamSignals
 
@@ -90,6 +92,7 @@ class LiveSession:
                  auto: bool = True, threshold: float = 0.55, warmup_s: int = 120, auto_pre_s: int = 25,
                  auto_post_s: int = 10, lexicon: Lexicon | None = None,
                  signals_factory: Callable[[Target, Path], StreamSignals] | None = None,
+                 render: bool = True, render_workers: int = 1, whisper_model: str = "base",
                  echo: Echo = print) -> None:
         self.data_dir = data_dir
         self.max_lives = max_lives
@@ -112,6 +115,10 @@ class LiveSession:
         self.lexicon = lexicon if lexicon is not None else (Lexicon.default() if auto else Lexicon())
         self.signals_factory = signals_factory
         self.signals: dict[str, StreamSignals] = {}
+        self.render = render
+        self.whisper_model = whisper_model
+        self._pool = ThreadPoolExecutor(max_workers=max(1, render_workers), thread_name_prefix="render")
+        self.render_queue = 0
         self.clips_today = 0
         self._stop = False
         self._yt_at = 0.0
@@ -219,7 +226,24 @@ class LiveSession:
                 **(req.extra or {})}
         with (self.data_dir / "clipes" / "clipes.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(meta, ensure_ascii=False) + "\n")
+        write_meta(out, {**meta, "estado": "cortado" if self.render else "pronto"})
         self.echo(f"\a✅ CLIPE PRONTO: {out}")
+        if self.render:
+            self.render_queue += 1
+            self._pool.submit(self._render, out, rec.label, rec.platform, rec.url)
+
+    def _render(self, clip: Path, label: str, platform: str, url: str) -> None:
+        try:
+            m = process_clip(clip, label, platform, url, whisper_model=self.whisper_model)
+            if m.get("estado") == "pronto":
+                extra = "" if m.get("legendas") else " (sem legenda)"
+                self.echo(f"🎬 VERTICAL PRONTO{extra}: {m['vertical']} — revise no revisar.bat")
+            else:
+                self.echo(f"ERRO no vertical de {clip.name}: {m.get('erro', '?')}")
+        except Exception as e:  # noqa: BLE001
+            self.echo(f"ERRO no vertical de {clip.name}: {e}")
+        finally:
+            self.render_queue -= 1
 
     def _on_candidate(self, key: str, cand) -> None:  # type: ignore[no-untyped-def]
         rec = self.recorders.get(key)
@@ -234,8 +258,9 @@ class LiveSession:
     # ---------- tela ----------
     def status_lines(self) -> list[str]:
         hora = datetime.now().strftime("%H:%M:%S")
+        fila = f" · na fila do vertical: {self.render_queue}" if self.render_queue else ""
         lines = [f"\n[{hora}] AO VIVO — gravando {len(self.recorders)}/{self.max_lives} · clipes nesta sessão: "
-                 f"{self.clips_today}"]
+                 f"{self.clips_today}{fila}"]
         if not self.recorders:
             lines.append("  (ninguém da vigia ao vivo em GTA VI agora — esperando)")
         for i, (key, rec) in enumerate(self.recorders.items(), 1):
@@ -304,6 +329,9 @@ class LiveSession:
         finally:
             for key in list(self.recorders):
                 self._stop_rec(key, "encerrando")
+            if self.render_queue:
+                self.echo(f"Esperando {self.render_queue} vertical(is) terminar...")
+            self._pool.shutdown(wait=True)
 
 
 def start_key_reader(loop: asyncio.AbstractEventLoop, q: asyncio.Queue[str]) -> None:

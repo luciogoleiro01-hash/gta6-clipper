@@ -8,7 +8,7 @@ echo.
 
 where uv >nul 2>nul
 if not errorlevel 1 goto TEM_UV
-echo [1/4] Instalando o uv, o gerenciador de Python...
+echo [1/5] Instalando o uv, o gerenciador de Python...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"
 set "PATH=%USERPROFILE%\.local\bin;%USERPROFILE%\.cargo\bin;%PATH%"
 where uv >nul 2>nul
@@ -16,14 +16,14 @@ if errorlevel 1 goto ERRO_UV
 goto INSTALAR
 
 :TEM_UV
-echo [1/4] uv ja instalado.
+echo [1/5] uv ja instalado.
 
 :INSTALAR
-echo [2/4] Instalando as dependencias do projeto. Pode levar 1 a 2 minutos...
+echo [2/5] Instalando as dependencias, incluindo a legenda automatica. Pode levar alguns minutos...
 uv sync > instalacao.log 2>&1
 if errorlevel 1 goto ERRO_SYNC
 
-echo [3/4] ffmpeg, o programa que grava e corta os videos...
+echo [3/5] ffmpeg, o programa que grava e corta os videos...
 where ffmpeg >nul 2>nul
 if not errorlevel 1 goto TEM_FFMPEG
 where winget >nul 2>nul
@@ -37,7 +37,11 @@ goto ENV
 echo ffmpeg ja instalado.
 
 :ENV
-echo [4/4] Arquivo de configuracao .env
+echo [4/5] Preparando legenda automatica e verificando a placa de video...
+uv run clipper preparar
+if errorlevel 1 echo AVISO: a legenda nao ficou pronta. Os clipes saem sem legenda. Mande um print para o Claude.
+
+echo [5/5] Arquivo de configuracao .env
 if exist ".env" goto ENV_OK
 copy ".env.example" ".env" >nul
 echo.
@@ -55,6 +59,7 @@ echo PRONTO! Atalhos:
 echo   ranking-ao-vivo.bat  - quem esta ao vivo e a vigia
 echo   ensaio-ao-vivo.bat   - testar gravacao e corte com qualquer live
 echo   ao-vivo.bat          - gravar a vigia e cortar
+echo   revisar.bat          - assistir e aprovar os clipes
 echo.
 pause
 exit /b 0
