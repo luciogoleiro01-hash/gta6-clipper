@@ -77,3 +77,22 @@ def test_caption_edit_endpoint(tmp_path: Path, monkeypatch) -> None:  # type: ig
     # enquanto refaz, não dá para editar de novo nem aprovar
     assert c.post("/api/clips/2026-11-18/a/legenda", json={"linhas": ["x"]}).status_code == 409
     assert c.post("/api/clips/2026-11-18/a/aprovar", json={"titulo": "x"}).status_code == 409
+
+
+def test_page_script_is_valid_javascript(tmp_path: Path) -> None:
+    """Regressão: um '\\n' mal escapado quebrou o script e a página ficou vazia."""
+    import re
+    import shutil
+    import subprocess
+
+    import pytest
+
+    from clipper.review.app import PAGE
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node não instalado")
+    js = tmp_path / "page.js"
+    js.write_text(re.search(r"<script>(.*)</script>", PAGE, re.S).group(1), encoding="utf-8")  # type: ignore[union-attr]
+    r = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

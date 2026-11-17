@@ -207,7 +207,7 @@ function render(){
       <details><summary>Corrigir legenda${c.legenda_editada?' (já corrigida)':''}</summary>
       <div class="meta">Uma frase por linha, na ordem em que aparecem. Mantendo o mesmo número de linhas,
       cada uma fica no tempo original.</div>
-      <textarea id="leg${i}">${(c.legenda_blocos||[]).map(b=>b[2]).join('\n').replace(/</g,'&lt;')}</textarea>
+      <textarea id="leg${i}">${(c.legenda_blocos||[]).map(b=>b[2]).join('\\n').replace(/</g,'&lt;')}</textarea>
       <button class="sec" onclick="fixCaptions(${i})">Refazer vídeo com esta legenda</button></details>`:''}
       <div class="btns"><button class="ok" ${pronto?'':'disabled'} onclick="decide(${i},'aprovar')">Aprovar (A)</button>
       <button class="no" onclick="decide(${i},'descartar')">Descartar (D)</button></div></div>`}).join('');
@@ -215,7 +215,7 @@ function render(){
 async function fixCaptions(i){
   const c=clips[i]; const t=document.getElementById('leg'+i); if(!c||!t) return;
   const r=await fetch(`/api/clips/${encodeURI(c.id)}/legenda`,{method:'POST',
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({linhas:t.value.split('\n')})});
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({linhas:t.value.split('\\n')})});
   if(!r.ok){alert((await r.json()).detail);return}
   c.estado='renderizando'; render();
 }

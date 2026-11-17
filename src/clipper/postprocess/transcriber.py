@@ -96,10 +96,46 @@ def transcribe(path: Path, model_size: str = "small", language: str | None = "pt
             audio, language=language, word_timestamps=True, beam_size=5, best_of=5,
             initial_prompt=prompt, condition_on_previous_text=False, temperature=(0.0, 0.2, 0.4),
             vad_filter=True, vad_parameters={"min_silence_duration_ms": 300},
-            no_speech_threshold=0.6, compression_ratio_threshold=2.4)
-        words = [Word(w.start, w.end, w.word.strip()) for seg in segments for w in (seg.words or [])
-                 if w.word.strip()]
-    return words
+            no_speech_threshold=0.6, compression_ratio_threshold=2.4,
+            hallucination_silence_threshold=2.0, repetition_penalty=1.1)
+        words = [Word(w.start, w.end, w.word.strip()) for seg in segments if _trustworthy(seg)
+                 for w in (seg.words or []) if w.word.strip()]
+    return collapse_repeats(words)
+
+
+def _trustworthy(seg: object) -> bool:
+    """Descarta trechos que o próprio Whisper marca como suspeitos (texto repetitivo ou fala incerta)."""
+    ratio = getattr(seg, "compression_ratio", 0.0) or 0.0
+    no_speech = getattr(seg, "no_speech_prob", 0.0) or 0.0
+    logprob = getattr(seg, "avg_logprob", 0.0) or 0.0
+    return ratio <= 2.4 and not (no_speech > 0.6 and logprob < -1.0)
+
+
+def _norm(text: str) -> str:
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def collapse_repeats(words: list[Word], max_run: int = 3, max_phrase: int = 4) -> list[Word]:
+    """Corta o "loop" típico do Whisper ("relaxa, relaxa, relaxa…" 70 vezes).
+
+    Mantém no máximo `max_run` repetições seguidas da mesma palavra ou da mesma frase curta
+    (até `max_phrase` palavras): "relaxa relaxa relaxa" fica, a 4ª em diante sai.
+    """
+    out: list[Word] = []
+    for w in words:
+        out.append(w)
+        for n in range(1, max_phrase + 1):
+            if len(out) < n * (max_run + 1):
+                break
+            tail = [_norm(x.text) for x in out[-n:]]
+            if not all(tail):
+                continue
+            reps = all([_norm(x.text) for x in out[-n * (k + 1): len(out) - n * k]] == tail
+                       for k in range(1, max_run + 1))
+            if reps:
+                del out[-n:]
+                break
+    return out
 
 
 def chunk_captions(words: list[Word], max_words: int = 3, max_chars: int = 20, max_gap: float = 0.7,
@@ -122,9 +158,13 @@ def chunk_captions(words: list[Word], max_words: int = 3, max_chars: int = 20, m
         if w.text.endswith((".", "!", "?")):
             flush()
     flush()
-    # sem sobreposição: cada bloco termina quando o próximo começa
-    out = []
+    # sem sobreposição: legendas sobrepostas viram duas linhas empilhadas na tela.
+    # Cada bloco dura pelo menos 0.2 s e o seguinte começa só quando ele termina.
+    out: list[Caption] = []
     for i, c in enumerate(caps):
-        end = min(c.end, caps[i + 1].start) if i + 1 < len(caps) else c.end
-        out.append(Caption(c.start, max(end, c.start + 0.2), c.text))
+        start = max(c.start, out[-1].end) if out else c.start
+        end = max(c.end, start + 0.2)
+        if i + 1 < len(caps):
+            end = max(min(end, caps[i + 1].start), start + 0.2)
+        out.append(Caption(start, end, c.text))
     return out
