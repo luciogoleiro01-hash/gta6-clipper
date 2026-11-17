@@ -42,7 +42,7 @@ streamers:
       - UCrKXYE-Y4saxVFPI7Fuuzyw                  # @DavaJonas (canal secundário, 3,1 mi)
       - UCJAbkIY17zAmCTNQHH0bQoQ                  # @Gameplayrj (8,6 mi)
       - UCK4vuzS4fX8qxWi5Ik7XQYA                  # @DavyJonesGTA6
-    twitch: [davyjones, davyjonesbr]               # um dos dois deve não existir; a vigia avisa
+    twitch: [davyjones]                            # davyjonesbr não existe (conferido 17/11)
     kick: [davyjones]                              # conta verificada na Kick
     permissao_clipar: verificar
     nota: "Começa 18/11 08h (horário da Nova Zelândia)."
