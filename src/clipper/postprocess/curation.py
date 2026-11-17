@@ -23,6 +23,9 @@ FILLERS = {"e", "eh", "ah", "uh", "hum", "hmm", "entao", "tipo", "assim", "bom",
            "so", "yeah", "um", "uhm", "like", "okay", "ok", "ne", "ai", "da", "aham", "beleza", "pois"}
 
 
+DIMENSOES = ("gancho", "engajamento", "valor", "compartilhamento")  # 0–25 cada; a nota é a soma (US19)
+
+
 @dataclass
 class Curation:
     start: float
@@ -32,6 +35,10 @@ class Curation:
     gancho: str = ""
     post: str = ""
     fonte: str = "regras"   # regras | claude | ollama
+    notas: dict[str, int] = field(default_factory=dict)
+    tipo_gancho: str = "fala"
+    relevancia: int = 0
+    titulo: str = ""
 
     def to_meta(self) -> dict:
         return asdict(self)
@@ -98,42 +105,138 @@ def smart_window(words: Sequence[WordLike], duration: float, peak: float, min_du
     return round(start, 2), round(end, 2), notes
 
 
-# ---------- nota ----------
-def local_score(words: Sequence[WordLike], start: float, end: float, signal: float | None,
-                gatilho: str | None) -> tuple[int, list[str]]:
+# ---------- análise em quatro notas (US19) ----------
+_LAUGH = re.compile(r"^(k{3,}|(ha){2,}h?|(rs){2,}|(he){2,}|kk+|rindo|risada|zoeira|piada|engracado)$")
+SURPRESA = {"caraca", "caramba", "mds", "nossa", "socorro", "uau", "omg", "wow", "absurdo", "insano", "surreal",
+            "bizarro", "impossivel", "mentira", "porra", "caralho", "pqp", "merda", "jesus", "cacete", "eita", "vixe",
+            "naooo", "naoooo", "insane", "crazy", "what"}
+DESCOBERTA = {"olha", "olhem", "descobri", "segredo", "easter", "egg", "detalhe", "primeira", "nunca", "escondido",
+              "achei", "reparou", "repara", "novidade", "mapa", "real", "realista", "graficos", "grafico"}
+PERGUNTA = {"que", "porque", "por", "como", "quem", "cade", "onde", "qual", "sera", "quanto", "oq", "pq", "why",
+            "what", "how", "who", "where"}
+GTA = {"gta", "vice", "city", "leonida", "lucia", "jason", "rockstar", "policia", "procurado", "estrelas", "assalto",
+       "banco", "carro", "moto", "missao", "cops", "heist", "wanted", "mapa", "praia", "miami"}
+
+
+def _clamp(v: float, hi: int = 25) -> int:
+    return int(max(0, min(hi, round(v))))
+
+
+def _is_laugh(w: str) -> bool:
+    return bool(_LAUGH.match(norm(w)))
+
+
+def _is_surprise(w: str) -> bool:
+    n = norm(w)
+    return n in SURPRESA or bool(re.match(r"^na+o{3,}$", n))
+
+
+@dataclass
+class Analysis:
+    notas: dict[str, int]
+    tipo_gancho: str
+    relevancia: int
+    motivos: list[str]
+
+    @property
+    def nota(self) -> int:
+        return max(1, min(99, sum(self.notas.values())))
+
+
+def analyze(words: Sequence[WordLike], start: float, end: float, signal: float | None,
+            gatilho: str | None) -> Analysis:
+    """Gancho, Engajamento, Valor e Compartilhamento (0–25) por regras locais, com motivos em pt-BR."""
     inside = [w for w in words if start <= w.start < end]
     dur = max(end - start, 1.0)
     motivos: list[str] = []
-    if gatilho == "manual":
-        pts_sinal, motivos_sinal = 25.0, "você marcou na hora"
-    elif signal is not None:
-        pts_sinal = max(0.0, min(1.0, (signal - 0.4) / 0.6)) * 35
-        motivos_sinal = f"pico da live {signal:.2f}"
-    else:
-        pts_sinal, motivos_sinal = 15.0, "sem dados da live"
-    motivos.append(motivos_sinal)
-    rate = len(inside) / dur
-    pts_fala = max(0.0, min(1.0, rate / 2.2)) * 20
-    hits = sum(1 for w in inside if is_keyword(w.text))
-    pts_reacao = min(hits, 8) / 8 * 25
-    if hits:
-        motivos.append(f"{hits} palavra(s) de reação")
-    pts_emocao = 5.0 if any("!" in w.text for w in inside) else 0.0
-    abertura = [w for w in inside if w.start < start + 3]
-    pts_gancho = 10.0 if len(abertura) >= 3 else 0.0
-    if pts_gancho:
-        motivos.append("fala logo no começo")
-    else:
-        motivos.append("começo calado")
-    penal = 0.0
+    opening = [w for w in inside if w.start < start + 3]
+    first = sentences(inside)[0] if inside else []
+    first_txt = " ".join(w.text for w in first)
+    laughs = [w for w in inside if _is_laugh(w.text)]
+    surprises = [w for w in inside if _is_surprise(w.text)]
+    discover = [w for w in inside if norm(w.text) in DESCOBERTA]
+    gta = [w for w in inside if norm(w.text) in GTA]
+    hot = [w for w in inside if is_keyword(w.text) or _is_laugh(w.text) or _is_surprise(w.text)]
+    question = "?" in first_txt or (bool(first) and norm(first[0].text) in PERGUNTA)
+
+    # Gancho: os 3 primeiros segundos prendem?
+    g = 8 if len(opening) >= 3 else (4 if opening else 0)
+    if any(is_keyword(w.text) or _is_surprise(w.text) or _is_laugh(w.text) for w in first):
+        g += 7
+    if question:
+        g += 6
+    if "!" in first_txt or any(_is_laugh(w.text) for w in first):
+        g += 4
     if inside and norm(inside[0].text) in FILLERS:
-        penal += 8
+        g -= 6
         motivos.append("abre com enrolação")
+    motivos.append("fala logo no começo" if len(opening) >= 3 else "começo calado")
+
+    # Engajamento: o quanto a live reagiu (chat/volume) + intensidade da fala
+    if gatilho == "manual":
+        e, why = 15.0, "você marcou na hora"
+    elif signal is not None:
+        e, why = max(0.0, min(1.0, (signal - 0.4) / 0.6)) * 17, f"pico da live {signal:.2f}"
+    else:
+        e, why = 6.0, "sem dados da live"
+    e += min(len(hot), 8)
+    motivos.append(why)
+    if hot:
+        motivos.append(f"{len(hot)} palavra(s) de reação")
+
+    # Valor: tem conteúdo (fala, jogo, descoberta) e duração boa?
     if len(inside) < 8:
-        penal += 25
+        v = 3.0
         motivos.append("quase sem fala")
-    nota = round(pts_sinal + pts_fala + pts_reacao + pts_emocao + pts_gancho - penal)
-    return max(1, min(99, nota)), motivos
+    else:
+        v = min(1.0, len(inside) / dur / 2.2) * 9 + min(len(gta), 3) * 2 + min(len(discover), 2) * 3
+        v += 4 if 20 <= dur <= 60 else 1
+        if gta:
+            motivos.append("fala do jogo")
+        if discover:
+            motivos.append("descoberta/detalhe")
+
+    # Compartilhamento: humor, choque, emoção que a pessoa manda pros amigos
+    c = min(len(laughs), 3) * 4 + min(len(surprises), 3) * 3 + min(len(hot) // 3, 2) * 2
+    if laughs:
+        motivos.append("humor")
+    if surprises:
+        motivos.append("surpresa/choque")
+
+    early = [w for w in inside if w.start < start + 6]
+    if not inside:
+        tipo = "silêncio"
+    elif question:
+        tipo = "pergunta"
+    elif any(_is_laugh(w.text) for w in early):
+        tipo = "humor"
+    elif any(_is_surprise(w.text) for w in early):
+        tipo = "reação"
+    elif any(norm(w.text) in DESCOBERTA for w in early):
+        tipo = "descoberta"
+    else:
+        tipo = "fala"
+    spoken = sum(max(0.0, w.end - w.start) for w in inside)
+    relevancia = int(max(0, min(100, round(100 * spoken / (0.6 * dur)))))
+    notas = {"gancho": _clamp(g), "engajamento": _clamp(e), "valor": _clamp(v), "compartilhamento": _clamp(c)}
+    return Analysis(notas, tipo, relevancia, motivos)
+
+
+def local_score(words: Sequence[WordLike], start: float, end: float, signal: float | None,
+                gatilho: str | None) -> tuple[int, list[str]]:
+    """Nota total (soma das quatro) e motivos — compatível com a versão de uma nota só."""
+    a = analyze(words, start, end, signal, gatilho)
+    order = ["você marcou na hora", "pico da live", "sem dados da live"]
+    first = [m for m in a.motivos if any(m.startswith(o) for o in order)]
+    return a.nota, first + [m for m in a.motivos if m not in first]
+
+
+def short_title(hook: str, nome: str) -> str:
+    """Título curto para o painel (ex.: "Gaules E A Polícia" → "Gaules e a polícia")."""
+    t = hook.strip(" .!?…").capitalize()
+    if not t or t.startswith("Olha o que aconteceu"):
+        return f"{nome} no GTA 6" if nome else "Momento da live"
+    return t if len(t) <= 40 else t[:38].rsplit(" ", 1)[0] + "…"
 
 
 def local_hook(words: Sequence[WordLike], start: float, end: float, nome: str = "") -> str:
@@ -155,18 +258,26 @@ def local_hook(words: Sequence[WordLike], start: float, end: float, nome: str = 
 
 
 # ---------- IA opcional ----------
-PROMPT = """Você escolhe cortes virais de lives de GTA 6 para TikTok/Reels/Shorts.
-Streamer: {nome}. Trecho de {dur:.0f} s; o pico de reação do chat foi em {peak:.0f} s.
+PROMPT = """Você escolhe cortes virais de lives de GTA 6 para TikTok/Reels/Shorts, como o Opus Clip.
+Streamer: {nome}. Trecho de {dur:.0f} s; o pico de reação do chat/volume foi em {peak:.0f} s ({sinal}).
 Fala com tempos (segundos desde o início do trecho):
 {fala}
 
-Responda SÓ um JSON: {{"nota": 0-99, "inicio": s, "fim": s, "gancho": "...", "porque": "...", "post": "..."}}
+Responda SÓ um JSON:
+{{"notas": {{"gancho": 0-25, "engajamento": 0-25, "valor": 0-25, "compartilhamento": 0-25}},
+ "tipo_gancho": "pergunta|humor|reação|descoberta|polêmica|fala", "relevancia": 0-100,
+ "titulo": "...", "gancho": "...", "inicio": s, "fim": s, "porque": "...", "post": "..."}}
 Regras:
-- nota: 90+ qualquer um para de rolar o feed; 70-89 bom; abaixo de 50 se precisa de contexto, é enrolação,
-  propaganda, leitura de doação ou fala picada.
-- inicio/fim: {min_dur:.0f} a {max_dur:.0f} s de duração; comece 1-2 s antes da frase que prende, nunca no meio de
-  palavra nem com "é...", "então...", "tipo"; termine logo depois da reação.
-- gancho: título curto (até 45 letras) em MAIÚSCULAS, na língua da live, sem contar o final.
+- gancho (nota): os 3 primeiros segundos fazem parar de rolar o feed?
+- engajamento: intensidade da reação (grito, surto, chat agitado).
+- valor: entrega algo (descoberta, jogada, história que fecha sozinha) sem precisar de contexto?
+- compartilhamento: alguém mandaria pra um amigo (humor, choque, absurdo)?
+- Precisa de contexto, é enrolação, propaganda, leitura de doação ou fala picada: notas baixas.
+- relevancia: % do trecho que é conteúdo útil.
+- titulo: 2 a 5 palavras que resumem o momento (ex.: "Easter egg do Mickey").
+- inicio/fim: {min_dur:.0f} a {max_dur:.0f} s; comece 1-2 s antes da frase que prende, nunca no meio de palavra nem
+  com "é...", "então...", "tipo"; termine logo depois da reação.
+- gancho (texto): até 45 letras em MAIÚSCULAS, na língua da live, sem contar o final.
 - post: 1 frase + 4 a 6 hashtags, sempre com #gta6."""
 
 
@@ -257,26 +368,42 @@ def curate(words: Sequence[WordLike], duration: float, peak: float | None, signa
         start, end, notes = smart_window(words, duration, pk, min_dur, max_dur)
     else:
         start, end, notes = 0.0, duration, []
-    nota, motivos = local_score(words, start, end, signal, gatilho)
-    cur = Curation(start, end, nota, notes + motivos, local_hook(words, start, end, nome))
+    an = analyze(words, start, end, signal, gatilho)
+    hook = local_hook(words, start, end, nome)
+    cur = Curation(start, end, an.nota, notes + an.motivos, hook, notas=dict(an.notas), tipo_gancho=an.tipo_gancho,
+                   relevancia=an.relevancia, titulo=short_title(hook, nome))
     kind = provider() if use_llm and words else "regras"
     if kind == "regras":
         return cur
-    prompt = PROMPT.format(nome=nome or "streamer", dur=duration, peak=pk, fala=_fala(words),
+    sinal = ("você marcou na hora" if gatilho == "manual" else
+             f"força {signal:.2f}" if signal is not None else "sem dados")
+    prompt = PROMPT.format(nome=nome or "streamer", dur=duration, peak=pk, sinal=sinal, fala=_fala(words),
                            min_dur=min(min_dur, duration), max_dur=max_dur)
     data = parse_json_loose(ask_llm(prompt, kind) or "")
     if not data:
-        cur.motivos.append(f"IA ({kind}) não respondeu: nota por regras")
+        cur.motivos.append(f"IA ({kind}) não respondeu: notas por regras")
         return cur
     s, e = _num(data.get("inicio"), start), _num(data.get("fim"), end)
     s, e = max(0.0, min(s, duration)), max(0.0, min(e, duration))
     if smart and min(min_dur, duration) - 0.5 <= e - s <= max_dur + 0.5:
         cur.start, cur.end = round(s, 2), round(e, 2)
-    ia_nota = int(max(1, min(99, _num(data.get("nota"), nota))))
-    cur.nota = round(0.7 * ia_nota + 0.3 * nota)
+    ia = data.get("notas") if isinstance(data.get("notas"), dict) else {}
+    for k in DIMENSOES:
+        if k in ia:
+            cur.notas[k] = _clamp(0.7 * _num(ia[k], cur.notas[k]) + 0.3 * cur.notas[k])
+    cur.nota = max(1, min(99, sum(cur.notas.values())))
+    if "nota" in data and not ia:  # IA antiga que só devolve a nota total
+        cur.nota = round(0.7 * max(1, min(99, _num(data["nota"], cur.nota))) + 0.3 * cur.nota)
     gancho = str(data.get("gancho") or "").strip().upper()
     if 3 <= len(gancho) <= 60:
         cur.gancho = gancho
+    titulo = str(data.get("titulo") or "").strip()
+    cur.titulo = titulo[:60] if titulo else short_title(cur.gancho, nome)
+    tipo = str(data.get("tipo_gancho") or "").strip().lower()
+    if tipo:
+        cur.tipo_gancho = tipo[:20]
+    if "relevancia" in data:
+        cur.relevancia = int(max(0, min(100, _num(data["relevancia"], cur.relevancia))))
     cur.post = str(data.get("post") or "").strip()
     porque = str(data.get("porque") or "").strip()
     cur.motivos = ([f"IA: {porque}"] if porque else []) + cur.motivos

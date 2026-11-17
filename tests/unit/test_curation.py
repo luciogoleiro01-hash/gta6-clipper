@@ -90,3 +90,29 @@ def test_provider_modes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     monkeypatch.setattr(curation, "_ollama_model", lambda: None)
     assert curation.provider() == "regras"
+
+
+def test_four_scores_sum_to_total_and_types() -> None:
+    from clipper.postprocess.curation import analyze
+
+    w = _speech()
+    a = analyze(w, 8.65, 28.5, signal=0.9, gatilho="auto")
+    assert set(a.notas) == {"gancho", "engajamento", "valor", "compartilhamento"}
+    assert all(0 <= v <= 25 for v in a.notas.values()) and a.nota == sum(a.notas.values())
+    assert a.notas["compartilhamento"] > 0 and 0 < a.relevancia <= 100
+    pergunta = [W_(0.0, 0.3, "Por"), W_(0.3, 0.6, "que"), W_(0.6, 1.0, "tá"), W_(1.0, 1.5, "perguntando?")]
+    assert analyze(pergunta + w[3:], 0.0, 20.0, None, None).tipo_gancho == "pergunta"
+    risada = [W_(0.5, 1.0, "kkkkkk"), W_(1.0, 1.4, "mano")] + [W_(2 + i, 2.3 + i, "fala") for i in range(10)]
+    assert analyze(risada, 0.0, 20.0, None, None).tipo_gancho == "humor"
+    assert analyze([], 0.0, 20.0, None, None).tipo_gancho == "silêncio"
+
+
+def test_llm_four_scores_blended(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(curation, "provider", lambda: "ollama")
+    monkeypatch.setattr(curation, "ask_llm", lambda p, k: (
+        '{"notas": {"gancho": 21, "engajamento": 25, "valor": 24, "compartilhamento": 22}, "tipo_gancho": "pergunta",'
+        ' "relevancia": 90, "titulo": "Easter egg do Mickey", "gancho": "achou o mickey", "inicio": 9, "fim": 29}'))
+    c = curate(_speech(), 35.0, 25.0, signal=0.8, gatilho="auto", nome="Gaules")
+    assert c.fonte == "ollama" and c.titulo == "Easter egg do Mickey" and c.tipo_gancho == "pergunta"
+    assert c.relevancia == 90 and c.nota == sum(c.notas.values()) and c.notas["gancho"] >= 14
+    assert c.to_meta()["notas"]["valor"] == c.notas["valor"]
