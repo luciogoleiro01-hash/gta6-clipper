@@ -1,0 +1,19 @@
+name: Tarefa (T###)
+description: Uma tarefa de specs/*/tasks.md
+title: "T### — "
+labels: [task]
+body:
+  - type: input
+    id: task_id
+    attributes: { label: ID da tarefa, placeholder: T030 }
+    validations: { required: true }
+  - type: input
+    id: story
+    attributes: { label: História / requisito, placeholder: "US1 · FR-001" }
+  - type: textarea
+    id: scope
+    attributes: { label: Escopo, description: Copie a linha do tasks.md e detalhe arquivos e critério de pronto }
+    validations: { required: true }
+  - type: textarea
+    id: depends
+    attributes: { label: Depende de, placeholder: "#12, #13" }

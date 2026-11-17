@@ -1,0 +1,17 @@
+# Termos de reação (regex, sem diferenciar maiúsculas). Peso opcional por termo (padrão 1.0).
+reactions:
+  - { pattern: "k{4,}", weight: 1.0 }          # kkkk
+  - { pattern: "(ha){3,}|(rs){3,}", weight: 0.8 }
+  - { pattern: "\\bmds+\\b|meu deus", weight: 1.0 }
+  - { pattern: "\\bn[aã]o+o{2,}\\b", weight: 1.0 }  # nãooo
+  - { pattern: "\\bcaraca+\\b|\\bcaramba\\b", weight: 0.8 }
+  - { pattern: "\\bclipa+\\b|\\bclip\\b|\\bcorta\\b", weight: 1.5 }
+  - { pattern: "\\bbug(ou)?\\b", weight: 0.8 }
+  - { pattern: "\\bf+\\b", weight: 0.5 }       # F coletivo, peso baixo
+emotes:
+  - { name: LUL, weight: 1.0 }
+  - { name: OMEGALUL, weight: 1.2 }
+  - { name: KEKW, weight: 1.2 }
+  - { name: PogChamp, weight: 1.0 }
+  - { name: Pog, weight: 1.0 }
+  - { name: monkaS, weight: 0.8 }

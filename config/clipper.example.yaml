@@ -1,0 +1,63 @@
+# Configuração do GTA6 Clipper — esquema em specs/001-clipador-mvp/contracts/config.schema.json
+data_dir: ./data
+
+discovery:
+  twitch_game_name: "Grand Theft Auto VI"
+  twitch_game_id: null          # fixe aqui se a busca por nome falhar no dia
+  twitch_poll_seconds: 20
+  youtube_poll_seconds: 60
+  youtube_title_keywords: ["gta 6", "gta vi", "gta6"]
+  max_concurrent_streams: 20
+  youtube_max_streams: 3        # limitado pela cota da YouTube Data API (research R3)
+  discover_mode: true           # sugere lives grandes fora da allowlist (não grava sem autorização)
+  discover_min_viewers: 2000
+
+ingest:
+  quality: "720p,720p60,best"
+  segment_seconds: 2
+  buffer_minutes: 10
+  max_reconnects: 10
+  disk_alert_pct: 85
+
+detector:
+  threshold: 0.55
+  release: 0.35
+  baseline_seconds: 300
+  warmup_seconds: 120
+  min_gap_seconds: 45
+  weights:
+    chat_velocity: 0.35
+    chat_reaction: 0.35
+    audio_peak: 0.20
+    viewer_delta: 0.10
+  bot_accounts: [nightbot, streamelements, moobot, fossabot]
+
+clip:
+  pre_roll_seconds: 25
+  post_roll_seconds: 10
+  max_seconds: 60
+  snap_to_words: true
+
+render:
+  workers: 2
+  encoder: auto                 # auto | h264_nvenc | libx264
+  whisper_model: auto           # auto: large-v3-turbo com GPU, small sem GPU
+  default_layout: center        # center | stack
+  credit_position: top
+  backlog_max: 15
+  titles_provider: template     # template | anthropic
+
+review:
+  host: 127.0.0.1
+  port: 8787
+  lock_seconds: 120
+  ttl_minutes: 120
+
+publish:
+  youtube_shorts: false         # P2
+  youtube_daily_uploads: 5
+  twitch_official_clip: false   # P2
+  notify_webhook: null
+
+experimental:
+  youtube_chat_downloader: false  # exceção à constituição (plan.md §9) — leia antes de ligar

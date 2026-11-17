@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Segredos e config local
+.env
+config/clipper.yaml
+config/channels.yaml
+client_secret*.json
+token*.json
+
+# Dados de runtime (buffer, clipes, banco)
+data/
+
+# Mídia grande fora das fixtures
+*.mp4
+*.ts
+!tests/fixtures/**/*.ts
+
+# SO / editores
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,15 @@
+name: Bug
+description: Algo não se comporta como a spec diz
+labels: [bug]
+body:
+  - type: textarea
+    id: expected
+    attributes: { label: Esperado (cite a spec), placeholder: "US3.2: crédito visível durante todo o clipe" }
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes: { label: O que aconteceu }
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes: { label: Logs / clip_id / stream_id, render: json }

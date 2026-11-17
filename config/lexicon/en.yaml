@@ -1,0 +1,13 @@
+reactions:
+  - { pattern: "\\b(lo+l|lmao+|lmfao)\\b", weight: 1.0 }
+  - { pattern: "\\bomg+\\b|\\bwtf+\\b", weight: 1.0 }
+  - { pattern: "\\bno+o{2,}\\b", weight: 1.0 }
+  - { pattern: "\\bclip (it|that)\\b|\\bclip\\b", weight: 1.5 }
+  - { pattern: "\\bholy\\b", weight: 0.8 }
+  - { pattern: "\\bbugged?\\b|\\bglitch\\b", weight: 0.8 }
+emotes:
+  - { name: LUL, weight: 1.0 }
+  - { name: OMEGALUL, weight: 1.2 }
+  - { name: KEKW, weight: 1.2 }
+  - { name: PogChamp, weight: 1.0 }
+  - { name: Pog, weight: 1.0 }

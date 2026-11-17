@@ -1,0 +1,19 @@
+# Allowlist inicial. Copie para config/channels.yaml (não versionado) e preencha.
+# permission_note é obrigatório: registre como a autorização foi obtida.
+channels:
+  - platform: twitch
+    login: exemplo_streamer
+    priority: 80
+    language: pt
+    layout: stack
+    facecam_box: { x: 0.72, y: 0.02, w: 0.26, h: 0.26 }
+    chat_offset_ms: 0
+    music_risk: false
+    permission_note: "Política pública no painel da Twitch: 'cortes liberados com crédito' (print em 2026-11-17)"
+
+  - platform: youtube
+    login: "@exemplo_canal"
+    priority: 60
+    language: pt
+    layout: center
+    permission_note: "Autorizado por e-mail em 2026-11-17"

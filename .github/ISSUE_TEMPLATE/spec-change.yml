@@ -1,0 +1,16 @@
+name: Mudança de especificação
+description: Propor nova feature ou alteração de comportamento
+title: "[spec] "
+labels: [spec]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: Problema, description: O que está faltando ou errado, do ponto de vista do usuário }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: Proposta, description: "Histórias e critérios de aceite (Dado / Quando / Então). Sem detalhes de implementação." }
+    validations: { required: true }
+  - type: dropdown
+    id: priority
+    attributes: { label: Prioridade, options: [P1, P2, P3] }

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/gta6-clipper/schemas/clip-meta.json",
+  "title": "Metadados de um clipe exportado",
+  "type": "object",
+  "required": ["clip_id", "schema_version", "source", "credit_text", "title", "hashtags", "duration_s", "files", "approved_by", "approved_at", "detection"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "clip_id": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "source": {
+      "type": "object",
+      "required": ["platform", "channel_login", "channel_display_name", "stream_url", "stream_title", "clip_start_utc", "clip_end_utc"],
+      "properties": {
+        "platform": { "enum": ["twitch", "youtube"] },
+        "channel_login": { "type": "string", "minLength": 1 },
+        "channel_display_name": { "type": "string", "minLength": 1 },
+        "stream_url": { "type": "string", "format": "uri" },
+        "vod_url": { "type": ["string", "null"], "format": "uri" },
+        "vod_offset_s": { "type": ["integer", "null"], "minimum": 0 },
+        "official_clip_url": { "type": ["string", "null"], "format": "uri" },
+        "stream_title": { "type": "string" },
+        "clip_start_utc": { "type": "string", "format": "date-time" },
+        "clip_end_utc": { "type": "string", "format": "date-time" }
+      }
+    },
+    "credit_text": { "type": "string", "minLength": 3 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "description": { "type": "string" },
+    "hashtags": { "type": "array", "items": { "type": "string", "pattern": "^#\\S+$" }, "maxItems": 15 },
+    "language": { "type": "string" },
+    "duration_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 60 },
+    "flags": { "type": "array", "items": { "enum": ["spoiler", "music_risk", "collective_event"] } },
+    "files": {
+      "type": "object",
+      "required": ["vertical", "original", "srt", "thumb"],
+      "properties": {
+        "vertical": { "type": "string" },
+        "original": { "type": "string" },
+        "srt": { "type": "string" },
+        "thumb": { "type": "string" }
+      }
+    },
+    "detection": {
+      "type": "object",
+      "required": ["trigger", "score", "signals"],
+      "properties": {
+        "trigger": { "enum": ["auto", "manual"] },
+        "score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "signals": { "type": "object", "additionalProperties": { "type": "object" } }
+      }
+    },
+    "approved_by": { "type": "string" },
+    "approved_at": { "type": "string", "format": "date-time" }
+  }
+}

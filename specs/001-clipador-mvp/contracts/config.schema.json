@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "clipper.yaml",
+  "type": "object",
+  "required": ["discovery", "ingest", "detector", "clip", "render", "review"],
+  "properties": {
+    "data_dir": { "type": "string", "default": "./data" },
+    "discovery": {
+      "type": "object",
+      "properties": {
+        "twitch_game_name": { "type": "string", "default": "Grand Theft Auto VI" },
+        "twitch_game_id": { "type": ["string", "null"], "default": null },
+        "twitch_poll_seconds": { "type": "integer", "minimum": 10, "default": 20 },
+        "youtube_poll_seconds": { "type": "integer", "minimum": 30, "default": 60 },
+        "youtube_title_keywords": { "type": "array", "items": { "type": "string" }, "default": ["gta 6", "gta vi", "gta6"] },
+        "max_concurrent_streams": { "type": "integer", "minimum": 1, "default": 20 },
+        "youtube_max_streams": { "type": "integer", "minimum": 0, "default": 3 },
+        "discover_mode": { "type": "boolean", "default": true },
+        "discover_min_viewers": { "type": "integer", "default": 2000 }
+      }
+    },
+    "ingest": {
+      "type": "object",
+      "properties": {
+        "quality": { "type": "string", "default": "720p,720p60,best" },
+        "segment_seconds": { "type": "integer", "enum": [1, 2, 4], "default": 2 },
+        "buffer_minutes": { "type": "integer", "minimum": 2, "maximum": 60, "default": 10 },
+        "max_reconnects": { "type": "integer", "default": 10 },
+        "disk_alert_pct": { "type": "integer", "default": 85 }
+      }
+    },
+    "detector": {
+      "type": "object",
+      "properties": {
+        "threshold": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.55 },
+        "release": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.35 },
+        "baseline_seconds": { "type": "integer", "default": 300 },
+        "warmup_seconds": { "type": "integer", "default": 120 },
+        "min_gap_seconds": { "type": "integer", "default": 45 },
+        "weights": {
+          "type": "object",
+          "properties": {
+            "chat_velocity": { "type": "number", "default": 0.35 },
+            "chat_reaction": { "type": "number", "default": 0.35 },
+            "audio_peak": { "type": "number", "default": 0.2 },
+            "viewer_delta": { "type": "number", "default": 0.1 }
+          }
+        },
+        "bot_accounts": { "type": "array", "items": { "type": "string" }, "default": ["nightbot", "streamelements", "moobot", "fossabot"] }
+      }
+    },
+    "clip": {
+      "type": "object",
+      "properties": {
+        "pre_roll_seconds": { "type": "integer", "default": 25 },
+        "post_roll_seconds": { "type": "integer", "default": 10 },
+        "max_seconds": { "type": "integer", "maximum": 60, "default": 60 },
+        "snap_to_words": { "type": "boolean", "default": true }
+      }
+    },
+    "render": {
+      "type": "object",
+      "properties": {
+        "workers": { "type": "integer", "minimum": 1, "default": 2 },
+        "encoder": { "enum": ["auto", "h264_nvenc", "libx264"], "default": "auto" },
+        "whisper_model": { "type": "string", "default": "auto" },
+        "default_layout": { "enum": ["center", "stack"], "default": "center" },
+        "credit_position": { "enum": ["top", "bottom"], "default": "top" },
+        "backlog_max": { "type": "integer", "default": 15 },
+        "titles_provider": { "enum": ["template", "anthropic"], "default": "template" }
+      }
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "host": { "type": "string", "default": "127.0.0.1" },
+        "port": { "type": "integer", "default": 8787 },
+        "lock_seconds": { "type": "integer", "default": 120 },
+        "ttl_minutes": { "type": "integer", "default": 120 }
+      }
+    },
+    "publish": {
+      "type": "object",
+      "properties": {
+        "youtube_shorts": { "type": "boolean", "default": false },
+        "youtube_daily_uploads": { "type": "integer", "default": 5 },
+        "twitch_official_clip": { "type": "boolean", "default": false },
+        "notify_webhook": { "type": ["string", "null"], "default": null }
+      }
+    },
+    "experimental": {
+      "type": "object",
+      "properties": {
+        "youtube_chat_downloader": { "type": "boolean", "default": false, "description": "Exceção registrada no plan.md §9. Lê chat sem a API oficial. Risco de violar os termos do YouTube." }
+      }
+    }
+  }
+}
