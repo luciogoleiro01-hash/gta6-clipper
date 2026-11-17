@@ -377,6 +377,37 @@ def run() -> None:
 
 
 
+
+@app.command("vertical")
+def vertical(
+    arquivos: list[str] = typer.Argument(..., help="Clipes .mp4 já cortados (pode usar vários)"),
+    streamer: str = typer.Option(..., "--streamer", help="Nome para o crédito, ex.: Gaules"),
+    plataforma: str = typer.Option("twitch", "--plataforma", help="twitch, youtube ou kick"),
+    origem: str = typer.Option("", "--origem", help="Link da live original (vai na descrição)"),
+    layout: str = typer.Option("blur", "--layout", help="blur (padrão) ou center"),
+) -> None:
+    """Gera o vertical com legenda e crédito para clipes já existentes; aparecem no revisar."""
+    from pathlib import Path
+
+    from clipper.postprocess.job import process_clip
+    from clipper.postprocess.titles import PLATFORM_LABEL
+    from clipper.tools import machine_profile
+
+    prof = machine_profile()
+    label = f"{streamer} ({PLATFORM_LABEL.get(plataforma, plataforma)})"
+    for a in arquivos:
+        p = Path(a)
+        if not p.exists() or p.stem.endswith("_vertical"):
+            typer.echo(f"pulando {a}")
+            continue
+        typer.echo(f"Gerando vertical de {p.name}...")
+        m = process_clip(p, label, plataforma, origem, whisper_model=prof.whisper_model, layout=layout)
+        if m.get("estado") == "pronto":
+            typer.echo(f"  pronto em {m.get('transcricao_s', 0) + m.get('render_s', 0):.0f} s"
+                       f" · {m.get('legendas', 0)} legendas → {m['vertical']}")
+        else:
+            typer.echo(f"  ERRO: {m.get('erro')}", err=True)
+
 @app.command("preparar")
 def preparar() -> None:
     """Baixa o modelo de legenda certo para esta máquina (rodado pelo instalador)."""
