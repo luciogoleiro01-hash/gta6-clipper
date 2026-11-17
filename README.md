@@ -79,6 +79,25 @@ Requisitos: Python 3.12, ffmpeg ≥ 6, streamlink, yt-dlp, (opcional) GPU NVIDIA
 
 ---
 
+## Qualidade de corte (spec 002)
+
+Cada corte sai com acabamento parecido com o das ferramentas pagas, tudo rodando no PC:
+
+- **Câmera que segue o rosto** (detector YuNet): o recorte acompanha o streamer sem tremer; live só de câmera vira
+  9:16 de tela cheia seguindo o rosto.
+- **Legenda palavra por palavra**: a palavra falada no momento ganha cor e um "pulo"; palavras-chave (reação, GTA,
+  números) ficam em destaque; emojis aparecem nos gatilhos certos (no máximo 1 a cada 4 s).
+- **Gancho** nos primeiros segundos, em caixa de alto contraste.
+- **Nota de viralidade 0–99** com motivos; a fila de aprovação vem ordenada pela nota. Com `ANTHROPIC_API_KEY` ou
+  Ollama rodando, uma IA lê a fala e sugere nota, gancho e trecho (opcional: sem IA, valem as regras locais).
+- **Corte no ponto certo**: começa no início de uma frase, sem "é…"/"então…", e termina depois da reação.
+- **Tirar pausas** (opcional) e redução leve de ruído.
+- **Identidade visual** em [`config/marca.yaml`](config/marca.yaml): fonte, cores, tamanhos, gancho, emojis.
+- **Editor na página de aprovação**: trecho, gancho, layout, emojis, pausas e texto da legenda; o vídeo é refeito
+  sem transcrever de novo. Nada é publicado sem a sua aprovação.
+
+Detalhes em [`specs/002-qualidade-opus/`](specs/002-qualidade-opus/).
+
 ## Estrutura
 
 ```
@@ -99,6 +118,15 @@ Leia [`CONTRIBUTING.md`](CONTRIBUTING.md). Resumo: toda mudança de comportament
 ## Aviso
 
 O projeto clipa conteúdo de terceiros. Use apenas em canais que autorizam clipes, sempre com crédito visível e link para o canal original. Leia [`docs/compliance.md`](docs/compliance.md) antes de publicar qualquer coisa. GTA e Grand Theft Auto são marcas da Take-Two Interactive; este projeto não tem relação com a Rockstar Games.
+
+## Créditos de terceiros
+
+- Emojis: [Twemoji](https://github.com/jdecked/twemoji), © Twitter/X e colaboradores, gráficos sob
+  [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`assets/emoji/`).
+- Detector de rosto: [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), Shiqi Yu,
+  licença MIT (`models/`).
+- Referência de pipeline: skill pública "Clipper do GTA 6" de Davi Xavier (ideias de gancho, nota e legenda).
+- A fonte Pricedown **não** é distribuída aqui (licença da Typodermic); veja `fonts/LEIA-ME.md`.
 
 ## Licença
 

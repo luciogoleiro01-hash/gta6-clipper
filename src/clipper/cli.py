@@ -416,7 +416,7 @@ def vertical(
     streamer: str = typer.Option(..., "--streamer", help="Nome para o crédito, ex.: Gaules"),
     plataforma: str = typer.Option("twitch", "--plataforma", help="twitch, youtube ou kick"),
     origem: str = typer.Option("", "--origem", help="Link da live original (vai na descrição)"),
-    layout: str = typer.Option("auto", "--layout", help="auto (padrão: rosto em cima se achar), stack, blur, center"),
+    layout: str = typer.Option("auto", "--layout", help="auto, stack, follow, blur, center"),
 ) -> None:
     """Gera o vertical com legenda e crédito para clipes já existentes; aparecem no revisar."""
     from pathlib import Path
@@ -436,7 +436,9 @@ def vertical(
         m = process_clip(p, label, plataforma, origem, whisper_model=prof.whisper_model, layout=layout)
         if m.get("estado") == "pronto":
             typer.echo(f"  pronto em {m.get('transcricao_s', 0) + m.get('render_s', 0):.0f} s"
-                       f" · layout {m.get('layout')} · {m.get('legendas', 0)} legendas → {m['vertical']}")
+                       f" · layout {m.get('layout')} · {m.get('legendas', 0)} palavras"
+                       f" · nota {m.get('nota_viral', '?')}"
+                       f" · gancho \"{(m.get('plano') or {}).get('gancho', '')}\" → {m['vertical']}")
             if m.get("aviso_legenda"):
                 typer.echo(f"  aviso da legenda: {m['aviso_legenda']}", err=True)
         else:
