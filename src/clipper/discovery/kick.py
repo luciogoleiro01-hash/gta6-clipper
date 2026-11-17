@@ -12,6 +12,7 @@ import httpx
 
 from .models import LiveStream, MissingCredentials, PlatformError, iso_to_ms, short_lang
 
+
 def _norm(name: str) -> str:
     """'Grand Theft Auto VI (GTA)' → 'grand theft auto vi'."""
     return re.sub(r"\s*\([^)]*\)\s*$", "", name).casefold().strip()
