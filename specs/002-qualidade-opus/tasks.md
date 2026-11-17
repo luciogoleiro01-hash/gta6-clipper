@@ -22,6 +22,12 @@ Legenda: `[P]` paralelizável · `[USn]` história · estimativa entre parêntes
 - [x] **T210** Render real dos 2 clipes do Gaules conferido quadro a quadro; ajuste fino de tamanhos (45 min)
 - [x] **T211** Docs: quickstart da Fase D, README (créditos Twemoji/YuNet), `marca.yaml` comentado (20 min)
 
+## Fase 4 — Variantes e análise (pedido de 17/11, 17:30)
+- [ ] **T212 [US19]** Curadoria em quatro notas, tipo de gancho, relevância, título curto; IA com o mesmo formato (FR-035) (1 h)
+- [ ] **T213 [US18]** Variantes de layout no render e no job; aprovação escolhe a versão (FR-033, FR-034) (1 h)
+- [ ] **T214 [US19]** Painel de análise na revisão (anel da nota, barras, transcrição) (FR-036) (45 min)
+- [ ] **T215** Teste real com o Gaules nas duas versões; sync para o notebook (30 min)
+
 ```mermaid
 graph LR
   T200 --> T201 --> T206

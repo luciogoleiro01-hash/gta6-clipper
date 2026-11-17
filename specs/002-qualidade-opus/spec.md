@@ -55,6 +55,18 @@ gancho, emojis, marca d'água e posição seguem esse arquivo, sem mexer em cód
 **Dado** um corte na fila, **quando** o operador ajusta início/fim, texto do gancho, texto da legenda, layout,
 emojis ou pausas e pede para refazer, **então** o vertical é refeito com as escolhas e volta para a fila.
 
+### US18 — Duas versões de cada corte (P1)
+**Dado** um corte com a câmera do streamer, **quando** o vertical é gerado, **então** saem duas versões: câmera em
+cima e jogo embaixo, e o jogo inteiro no meio com fundo desfocado (legenda na faixa de baixo). Na revisão o operador
+vê as duas e aprova uma ou ambas. Pedido do operador em 17/11, com print de referência.
+
+### US19 — Análise de viralidade em quatro notas (P1)
+**Dado** um corte, **quando** ele entra na fila, **então** o painel mostra a nota total (0–99) e quatro notas de 0 a 25 —
+**Gancho**, **Engajamento**, **Valor** e **Compartilhamento** — mais o tipo de gancho (pergunta, humor, reação,
+descoberta, fala), a relevância (%), um título curto, o horário do trecho na live, a duração e a transcrição.
+Com IA disponível, ela dá as quatro notas; sem IA, regras locais. Referência: painel do Opus Clip enviado pelo
+operador em 17/11.
+
 ## 4. Requisitos
 
 | ID | Requisito | US |
@@ -71,6 +83,10 @@ emojis ou pausas e pede para refazer, **então** o vertical é refeito com as es
 | FR-030 | "Tirar pausas" DEVE remover silêncios acima do limite mantendo legenda sincronizada. | US15 |
 | FR-031 | Identidade visual DEVE vir de um arquivo de configuração com padrões seguros. | US16 |
 | FR-032 | O editor DEVE refazer o vertical sem transcrever de novo. | US17 |
+| FR-033 | Corte com facecam DEVE sair em duas versões (câmera em cima e fundo desfocado), configurável. | US18 |
+| FR-034 | A aprovação DEVE permitir escolher a versão (uma ou ambas); o editor refaz todas. | US18 |
+| FR-035 | Todo corte DEVE ter Gancho, Engajamento, Valor e Compartilhamento (0–25 cada); a nota total é a soma (limitada a 99). | US19 |
+| FR-036 | O painel DEVE mostrar tipo de gancho, relevância, título curto, horário, duração e transcrição. | US19 |
 | NFR-005 | Render de um corte de 35 s no notebook (4 threads) ≤ 3 min incluindo transcrição. | todas |
 | NFR-006 | Nenhum recurso novo pode depender de serviço pago; IA externa é opcional. | US13 |
 
@@ -95,6 +111,8 @@ sem aprovação), FR-020 (marca d'água do operador).
 - Tela dividida automática entre duas pessoas falando (raro em live de GTA).
 - Postagem automática (Art. II; ver discussão de 17/11 — aprovar continua manual).
 - Seguir objetos do jogo (o personagem do GTA já fica no centro da tela na terceira pessoa).
+- Detectar momentos pela fala da live inteira em tempo real (hoje a captura é por chat e volume; a análise em quatro
+  notas vem depois do corte). Fica como próxima fase.
 
 ## 8. Decisões assumidas (o operador pode mudar)
 - Emojis ligados por padrão; "tirar pausas" desligado por padrão (em gameplay, silêncio com ação é conteúdo).
