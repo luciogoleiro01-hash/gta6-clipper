@@ -47,6 +47,8 @@ Cada item segue o formato **Decisão · Motivo · Alternativas consideradas · R
 
 **Custo de cota do YouTube:** cada rodada custa ~101 unidades (search 100 + videos 1). Com a cota padrão de 10.000/dia, o intervalo mínimo seguro do modo contínuo para o YouTube é **15 min**; Twitch e Kick podem rodar a cada 60 s.
 
+**Com o top Brasil (`--brasil`)** são duas buscas por rodada (~202 unidades). Para caber nas 10.000/dia mesmo rodando 24 h, o intervalo automático do YouTube sobe para **30 min** (48 rodadas × 202 ≈ 9.700). Twitch e Kick passam a buscar 100 lives por rodada (1 chamada cada), para que as lives brasileiras menores apareçam.
+
 **Alternativas:** APIs de terceiros que raspam a Kick (violam Art. IV.1); scraping de páginas de diretório.
 
 ## R4 — Ingestão de vídeo e buffer em anel

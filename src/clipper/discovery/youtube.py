@@ -9,7 +9,7 @@ import re
 
 import httpx
 
-from .models import LiveStream, MissingCredentials, PlatformError, iso_to_ms, short_lang
+from .models import LiveStream, MissingCredentials, PlatformError, guess_lang_from_title, iso_to_ms, short_lang
 
 API = "https://www.googleapis.com/youtube/v3"
 QUOTA_COST_PER_CALL = 101
@@ -49,7 +49,9 @@ class YouTubeDiscovery:
         region_code: str | None = None,
         relevance_language: str | None = None,
         strict: bool = True,
+        name: str = "youtube",
     ) -> None:
+        self.name = name
         self._c = client
         self._key = api_key
         self.query = query
@@ -103,7 +105,8 @@ class YouTubeDiscovery:
                 title=sn.get("title", ""),
                 viewers=int(live["concurrentViewers"]),
                 url=f"https://www.youtube.com/watch?v={v['id']}",
-                language=short_lang(sn.get("defaultAudioLanguage") or sn.get("defaultLanguage")),
+                language=short_lang(sn.get("defaultAudioLanguage") or sn.get("defaultLanguage"))
+                or guess_lang_from_title(sn.get("title", "")),
                 started_at_ms=iso_to_ms(live.get("actualStartTime")),
                 thumbnail=((sn.get("thumbnails") or {}).get("high") or {}).get("url"),
                 stream_id=v["id"],

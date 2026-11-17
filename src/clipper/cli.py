@@ -53,6 +53,7 @@ class _Cached:
 
     def __init__(self, source, every: float) -> None:  # type: ignore[no-untyped-def]
         self.platform = source.platform
+        self.name = getattr(source, "name", source.platform)
         self._s = source
         self._every = every
         self._at = 0.0
@@ -71,17 +72,27 @@ def _fmt_viewers(n: int) -> str:
     return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
 
 
-def _print_table(result, started: float) -> None:  # type: ignore[no-untyped-def]
+def _print_rows(title: str, streams) -> None:  # type: ignore[no-untyped-def]
+    typer.echo(f"\n{title}")
+    if not streams:
+        typer.echo("   (nenhuma live encontrada agora)")
+        return
+    typer.echo(f"{'#':>2}  {'plataforma':<8} {'espect.':>8}  {'idioma':<6} {'canal':<22} título")
+    for i, s in enumerate(streams, 1):
+        t = s.title if len(s.title) <= 60 else s.title[:57] + "..."
+        typer.echo(f"{i:>2}  {s.platform:<8} {_fmt_viewers(s.viewers):>8}  {(s.language or '-'):<6} "
+                   f"{s.display_name[:22]:<22} {t}")
+        typer.echo(f"{'':>13}{s.url}")
+
+
+def _print_table(result, started: float, brasil: list | None = None) -> None:  # type: ignore[no-untyped-def]
     import time
     from datetime import datetime
 
-    typer.echo(f"\nTop lives de GTA VI — {datetime.now():%d/%m %H:%M:%S}")
-    typer.echo(f"{'#':>2}  {'plataforma':<8} {'espect.':>8}  {'idioma':<6} {'canal':<22} título")
-    for i, s in enumerate(result.streams, 1):
-        title = s.title if len(s.title) <= 60 else s.title[:57] + "..."
-        typer.echo(f"{i:>2}  {s.platform:<8} {_fmt_viewers(s.viewers):>8}  {(s.language or '-'):<6} "
-                   f"{s.display_name[:22]:<22} {title}")
-        typer.echo(f"{'':>13}{s.url}")
+    agora = f"{datetime.now():%d/%m %H:%M:%S}"
+    _print_rows(f"=== MUNDO: top lives de GTA VI, sem filtro — {agora} ===", result.streams)
+    if brasil is not None:
+        _print_rows("=== BRASIL: top lives em português ===", brasil)
     ok = ", ".join(f"{p}: {n}" for p, n in result.per_platform.items()) or "nenhuma"
     typer.echo(f"\nPlataformas ok ({ok})  ·  {time.monotonic() - started:.1f}s")
     for p, err in result.errors.items():
@@ -98,8 +109,11 @@ def top(
     game: str = typer.Option("Grand Theft Auto VI", "--game", help="Categoria na Twitch e na Kick"),
     query: str = typer.Option("GTA 6", "--query", help="Busca no YouTube"),
     watch: int = typer.Option(0, "--watch", "-w", help="Repetir a cada N segundos (0 = uma vez)"),
-    youtube_every: int = typer.Option(900, "--youtube-every",
-                                      help="No modo --watch, consultar o YouTube no máximo a cada N s (cota)"),
+    brasil: int = typer.Option(0, "--brasil", "-b",
+                               help="Mostrar também o top N de lives em português (0 = desliga)"),
+    youtube_every: int = typer.Option(0, "--youtube-every",
+                                      help="No --watch, consultar o YouTube no máximo a cada N s. "
+                                           "0 = automático: 900 s, ou 1800 s com --brasil (2 buscas)"),
     history: str = typer.Option("data/rankings.jsonl", "--history",
                                 help="Arquivo JSONL onde cada rodada é salva ('' desliga)"),
     mixed: bool = typer.Option(False, "--mistas",
@@ -140,27 +154,36 @@ def top(
                                              os.getenv("KICK_CLIENT_SECRET", ""), category_name=game,
                                              category_id=int(kid) if kid else None))
             if "youtube" in wanted:
-                yt = YouTubeDiscovery(c, os.getenv("YOUTUBE_API_KEY", ""), query=query, strict=not mixed)
-                sources.append(_Cached(yt, youtube_every) if watch else yt)
+                key = os.getenv("YOUTUBE_API_KEY", "")
+                yts = [YouTubeDiscovery(c, key, query=query, strict=not mixed)]
+                if brasil:
+                    yts.append(YouTubeDiscovery(c, key, query=query, strict=not mixed, name="youtube-br",
+                                                region_code="BR", relevance_language="pt"))
+                every = youtube_every or (1800 if brasil else 900)
+                sources.extend(_Cached(y, every) if watch else y for y in yts)
             hist = Path(history) if history else None
             if hist:
                 hist.parent.mkdir(parents=True, exist_ok=True)
             while True:
                 started = time.monotonic()
                 result = await rank(sources, limit=limit, min_viewers=min_viewers,
-                                    languages={x.lower() for x in lang} or None)
+                                    languages={x.lower() for x in lang} or None,
+                                    per_source_limit=100 if brasil else None)
+                top_br = result.top_language("pt", brasil) if brasil else None
                 payload = {
                     "at_ms": int(time.time() * 1000),
                     "streams": [s.to_dict() for s in result.streams],
                     "errors": result.errors,
                 }
+                if top_br is not None:
+                    payload["brasil"] = [s.to_dict() for s in top_br]
                 if hist:
                     with hist.open("a", encoding="utf-8") as f:
                         f.write(json.dumps(payload, ensure_ascii=False) + "\n")
                 if as_json:
                     typer.echo(json.dumps(payload, ensure_ascii=False))
                 else:
-                    _print_table(result, started)
+                    _print_table(result, started, top_br)
                 if len(result.errors) == len(sources) and all(
                         "ausente" in e for e in result.errors.values()):
                     raise typer.Exit(3)

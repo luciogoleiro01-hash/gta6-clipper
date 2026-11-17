@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Protocol
@@ -49,8 +50,34 @@ def iso_to_ms(value: str | None) -> int | None:
         return None
 
 
+_NO_LANG = {"zxx", "und", "mul", ""}
+_LANG_NAMES = {"portuguese": "pt", "português": "pt", "english": "en", "spanish": "es", "español": "es"}
+
+
 def short_lang(value: str | None) -> str | None:
-    """`pt-BR` → `pt`; `English` não é código, devolve em minúsculas."""
+    """`pt-BR` → `pt`; `Portuguese` → `pt`; `zxx`/`und` (sem idioma) → None."""
     if not value:
         return None
-    return value.split("-")[0].split("_")[0].lower()
+    v = value.strip().lower()
+    if v in _LANG_NAMES:
+        return _LANG_NAMES[v]
+    code = v.split("-")[0].split("_")[0]
+    return None if code in _NO_LANG else code
+
+
+_PT_HINTS = re.compile(
+    r"(ç|ã|õ|\b(ao vivo|jogando|lançamento|amanhã|hoje|pra|você|vocês|não|tá|galera|primeira|"
+    r"jogo|chegou|brasil|br|pt-br|ptbr|meu|minha|com os inscritos|zerando)\b)",
+    re.IGNORECASE,
+)
+_ES_HINTS = re.compile(r"(ñ|¿|¡|\b(mañana|hoy|en vivo|jugando|nuevas?|queda|el|los|las|para el)\b)", re.IGNORECASE)
+
+
+def guess_lang_from_title(title: str) -> str | None:
+    """Palpite barato de idioma pelo título, usado só quando a plataforma não informa.
+
+    Devolve `pt` com 2+ pistas de português e nenhuma pista mais forte de espanhol; senão None.
+    """
+    pt = len(_PT_HINTS.findall(title))
+    es = len(_ES_HINTS.findall(title))
+    return "pt" if pt >= 2 and pt > es else None

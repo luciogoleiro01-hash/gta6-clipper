@@ -10,7 +10,7 @@ import time
 
 import httpx
 
-from .models import LiveStream, MissingCredentials, PlatformError, iso_to_ms, short_lang
+from .models import LiveStream, MissingCredentials, PlatformError, guess_lang_from_title, iso_to_ms, short_lang
 
 
 def _norm(name: str) -> str:
@@ -95,7 +95,7 @@ class KickDiscovery:
                 title=s.get("stream_title", ""),
                 viewers=int(s.get("viewer_count", 0)),
                 url=f"https://kick.com/{slug}",
-                language=short_lang(s.get("language")),
+                language=short_lang(s.get("language")) or guess_lang_from_title(s.get("stream_title", "")),
                 started_at_ms=iso_to_ms(s.get("started_at")),
                 thumbnail=s.get("thumbnail") if isinstance(s.get("thumbnail"), str) else None,
             ))

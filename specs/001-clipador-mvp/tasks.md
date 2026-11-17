@@ -47,6 +47,7 @@ Estimativas em horas de uma pessoa. Total P1 ≈ 30 h → precisa de 2 pessoas o
 - [ ] **T031 [P] [US1]** `YouTubeDiscovery` (checa `/live` via yt-dlp, confirma com `videos.list`, filtra por palavras-chave no título) — `discovery/youtube.py` · 2 h
 - [ ] **T032 [US1]** `DiscoveryService`: junta as duas fontes, aplica allowlist/denylist, prioridade, `max_concurrent_streams`, emite eventos; modo discover — `discovery/service.py` · 1,5 h
 - [x] **T036 [US1b]** Ranking unificado: clientes Twitch/YouTube/Kick, `clipper top` (tabela, `--json`, `--watch`, histórico em JSONL), testes com respostas gravadas — `discovery/{models,twitch,youtube,kick,ranking}.py`, `cli.py` · 3 h
+- [x] **T037 [US1b]** Top Brasil no ranking (`--brasil N`), idioma estimado pelo título, dedupe entre buscas, atalho do Windows com as duas visões · 1,5 h
 - [ ] **T033 [US1]** `Ingestor`: subprocesso streamlink/yt-dlp → ffmpeg segment; nomeia `seg_<ms>.ts`; reconexão com backoff exponencial (1 s → 60 s); emite `SegmentClosed` (watch do diretório com `watchfiles`) — `ingest/ingestor.py` · 3 h
 - [ ] **T034 [P] [US1]** `BufferPruner` + alerta de disco — `ingest/pruner.py` · 0,5 h
 - [ ] **T035 [US1]** `Supervisor`: cria/destroi `StreamTask` por evento; encerra subprocessos limpo em SIGINT/SIGTERM; retoma lives `recording` do banco ao reiniciar (NFR-005) — `supervisor.py` · 2 h

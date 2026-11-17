@@ -60,6 +60,7 @@ flowchart LR
 uv sync && cp .env.example .env   # preencha Twitch, Kick e YouTube
 uv run clipper top                 # top 20 lives de GTA VI nas 3 plataformas
 uv run clipper top -l pt -n 10     # só lives em português
+uv run clipper top --brasil 10     # top mundial + top 10 em português
 uv run clipper top --watch 60      # atualiza a cada 60 s (YouTube a cada 15 min, por causa da cota)
 ```
 
