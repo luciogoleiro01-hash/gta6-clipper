@@ -30,6 +30,8 @@ constituição  →  spec (o quê / por quê)  →  plano (como)  →  tarefas  
 | Arquitetura | [`docs/architecture.md`](docs/architecture.md) | Visão geral dos componentes |
 | Conformidade | [`docs/compliance.md`](docs/compliance.md) | Direitos, termos das plataformas, crédito |
 | Runbook | [`docs/runbooks/launch-day.md`](docs/runbooks/launch-day.md) | O que fazer nos dias 19 e 20 |
+| Referências | [`docs/referencias/`](docs/referencias/) | Análises de ferramentas e vídeos parecidos |
+| Referências | [`docs/referencias/`](docs/referencias/) | Análises de ferramentas e vídeos parecidos |
 
 Detalhes do processo em [`docs/sdd-workflow.md`](docs/sdd-workflow.md).
 
@@ -52,7 +54,16 @@ flowchart LR
 
 ---
 
-## Início rápido (quando a implementação existir)
+## Já funciona: ranking das maiores lives
+
+```bash
+uv sync && cp .env.example .env   # preencha Twitch, Kick e YouTube
+uv run clipper top                 # top 20 lives de GTA VI nas 3 plataformas
+uv run clipper top -l pt -n 10     # só lives em português
+uv run clipper top --watch 60      # atualiza a cada 60 s (YouTube a cada 15 min, por causa da cota)
+```
+
+## Início rápido do pipeline completo (quando a implementação existir)
 
 ```bash
 git clone https://github.com/<seu-usuario>/gta6-clipper.git

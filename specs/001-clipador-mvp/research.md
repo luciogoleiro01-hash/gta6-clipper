@@ -41,6 +41,14 @@ Cada item segue o formato **Decisão · Motivo · Alternativas consideradas · R
 
 **Riscos:** este é o maior risco técnico do MVP. Se a cota não for aumentada e o operador não ativar o adaptador alternativo, o YouTube funciona só com sinal de áudio + gatilho manual.
 
+## R3b — Kick e ranking unificado
+
+**Decisão:** Kick Public API oficial (`api.kick.com/public/v1`) com App Access Token (client credentials em `id.kick.com/oauth/token`): `GET /categories?q=` resolve a categoria e `GET /livestreams?category_id=&sort=viewer_count&limit=100` lista as lives. Twitch: `GET /helix/streams?game_id=` (já vem ordenado por espectadores, paginado). YouTube: `search.list` (`eventType=live`, `q=GTA 6`, `order=viewCount`) + `videos.list?part=liveStreamingDetails` para o número de espectadores simultâneos.
+
+**Custo de cota do YouTube:** cada rodada custa ~101 unidades (search 100 + videos 1). Com a cota padrão de 10.000/dia, o intervalo mínimo seguro do modo contínuo para o YouTube é **15 min**; Twitch e Kick podem rodar a cada 60 s.
+
+**Alternativas:** APIs de terceiros que raspam a Kick (violam Art. IV.1); scraping de páginas de diretório.
+
 ## R4 — Ingestão de vídeo e buffer em anel
 
 **Decisão:** `streamlink` (Twitch) / `yt-dlp` (YouTube) entregando o stream em `stdout` → `ffmpeg -c copy -f segment -segment_time 2 -segment_format mpegts` gravando segmentos de 2 s numerados em `buffer/<stream_id>/`. Um podador remove segmentos mais antigos que `buffer_minutes`.

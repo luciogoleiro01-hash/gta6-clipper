@@ -41,6 +41,18 @@ Como operador, quero que o sistema encontre e passe a acompanhar sozinho as live
 3. **Dado** que existem mais lives elegíveis do que a capacidade configurada (`max_concurrent_streams`), **então** o sistema prioriza pela ordem: prioridade manual do canal → número de espectadores.
 4. **Dado** o modo `discover`, **quando** houver lives de GTA VI fora da allowlist com mais de `discover_min_viewers` espectadores, **então** elas aparecem numa lista de sugestões para o operador autorizar, mas **não** são gravadas sem autorização.
 
+### US1b — Ranking das maiores lives de GTA VI (P1)
+
+Como operador, quero ver a qualquer momento quais são as lives de GTA VI com mais espectadores no YouTube, na Twitch e na Kick, para decidir em quais canais focar.
+
+**Critérios de aceite**
+1. **Dado** o comando de ranking, **quando** executado, **então** o sistema consulta as três plataformas e devolve uma lista única ordenada por espectadores, com plataforma, canal, título, espectadores, idioma, horário de início e link.
+2. A busca filtra pela categoria GTA VI na Twitch e na Kick e, no YouTube, por palavras-chave no título (`gta 6`, `gta vi`, `gta6`).
+3. Filtros opcionais: plataforma, idioma, mínimo de espectadores e quantidade de resultados.
+4. Se uma plataforma falhar ou estiver sem credencial, o ranking sai com as demais e informa qual faltou; nunca falha por inteiro.
+5. Modo contínuo: repetir a cada N segundos e salvar cada rodada (histórico para ver quem está subindo).
+6. O ranking só **sugere** canais; gravar um canal continua exigindo que ele esteja na allowlist (US1.4, Art. III).
+
 ### US2 — Detectar momentos marcantes (P1)
 
 Como operador, quero que o sistema identifique sozinho os trechos com maior chance de viralizar, para que eu só olhe o que importa.
@@ -131,6 +143,8 @@ Como operador, quero que as aprovações/descartes melhorem o detector ao longo 
 | FR-013 | O sistema NÃO DEVE publicar nem exportar para a pasta final nada que não tenha sido aprovado. | US4, US5 |
 | FR-014 | O sistema DEVE gerar `meta.json` com o esquema em `contracts/clip-meta.schema.json`. | US5 |
 | FR-015 | O sistema DEVE suportar allowlist e denylist por canal, editáveis em tempo de execução. | US1, US7 |
+| FR-017 | O sistema DEVE gerar ranking unificado das lives de GTA VI por espectadores no YouTube, Twitch e Kick. | US1b |
+| FR-018 | O sistema DEVE suportar a Kick como terceira plataforma de descoberta. | US1b |
 | FR-016 | O sistema DEVE persistir estado (lives, candidatos, decisões) para sobreviver a reinício sem perder a fila. | todas |
 
 ## 5. Requisitos não funcionais

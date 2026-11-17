@@ -42,11 +42,12 @@ build-backend = "hatchling.build"
 packages = ["src/clipper"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC", "SIM"]
+ignore = ["B008"]  # padrão do typer: typer.Option nos defaults
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
