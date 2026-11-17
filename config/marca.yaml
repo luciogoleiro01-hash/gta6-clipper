@@ -1,0 +1,38 @@
+# Identidade visual dos cortes (brand kit). Mude aqui e todos os próximos verticais seguem.
+# Cores em #RRGGBB. Apague uma linha para voltar ao padrão. Depois de mudar, refaça o vertical na revisão.
+
+# --- Legenda ---
+legenda_fonte: auto            # auto = Pricedown (pasta fonts) se existir, senão Impact. Ou o nome de uma fonte.
+legenda_tamanho: 86
+legenda_cor: "#FFE600"         # amarelo dos cortes
+legenda_cor_ativa: "#FFFFFF"   # palavra que está sendo falada
+legenda_cor_destaque: "#3CFF6E" # palavras-chave: reação, nomes do GTA, números
+legenda_contorno: 6
+legenda_palavras_por_bloco: 3
+legenda_karaoke: true          # destaca a palavra falada no momento
+legenda_pulo: 114              # "pulo" da palavra ativa, em % (100 = sem pulo)
+
+# --- Gancho (título nos primeiros segundos) ---
+gancho: true
+gancho_segundos: 3.5
+gancho_tamanho: 64
+gancho_cor_texto: "#000000"
+gancho_cor_fundo: "#FFFFFF"
+gancho_y: 230
+
+# --- Emojis sobre a legenda ---
+emojis: true
+emoji_tamanho: 120
+emoji_intervalo_min: 4.0       # no máximo 1 emoji a cada 4 segundos
+
+# --- Enquadramento e corte ---
+acompanhar_rosto: true         # câmera segue o rosto do streamer
+corte_inteligente: true        # começa no início de uma frase e termina depois da reação
+duracao_min: 15
+duracao_max: 60
+tirar_pausas: false            # corta silêncios longos (em gameplay, silêncio com ação também é conteúdo)
+pausa_max: 1.2                 # segundos de silêncio a partir dos quais corta
+limpar_audio: true             # redução leve de ruído
+
+# --- Marca d'água (o MARCA_DAGUA do .env tem prioridade) ---
+marca_dagua: "@grandtheftclipsBR"
