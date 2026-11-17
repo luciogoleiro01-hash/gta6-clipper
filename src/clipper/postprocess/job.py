@@ -65,17 +65,41 @@ def _peak(meta: dict, duration: float) -> float:
     return duration * 0.7
 
 
+VERSION_LABELS = {"stack": "Câmera em cima", "follow": "Tela cheia no rosto", "blur": "Fundo desfocado",
+                  "center": "Centro"}
+
+
+def variant_path(clip: Path, name: str) -> Path:
+    """Arquivo de cada versão: a principal é `<clipe>_vertical.mp4`, as outras `<clipe>_vertical_<nome>.mp4`."""
+    return clip.with_name(f"{clip.stem}_vertical.mp4" if name == "principal" else f"{clip.stem}_vertical_{name}.mp4")
+
+
 def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
-    """Roda o vertical com o plano e atualiza o meta (pronto ou erro)."""
+    """Roda o(s) vertical(is) com o plano e atualiza o meta (pronto ou erro).
+
+    `versoes` da marca: ambas → versão principal (câmera em cima, se houver facecam) + fundo desfocado.
+    """
     style = load_style()
-    vertical = clip.with_name(clip.stem + "_vertical.mp4")
     credito = meta.get("credito") or credit_text(meta.get("streamer", ""), meta.get("plataforma", ""))
     t0 = time.time()
-    try:
-        info = render_plan(clip, vertical, RenderPlan(
+
+    def run(out: Path, layout: str) -> dict:
+        return render_plan(clip, out, RenderPlan(
             credit=credito, words=words, start=plano["inicio"], end=plano["fim"], hook=plano.get("gancho") or None,
-            layout=plano.get("layout", "auto"), style=style, emojis=plano.get("emojis"),
-            cut_pauses=plano.get("pausas")))
+            layout=layout, style=style, emojis=plano.get("emojis"), cut_pauses=plano.get("pausas")))
+
+    primary_layout = "blur" if style.versoes == "desfocado" else plano.get("layout", "auto")
+    vertical = variant_path(clip, "principal")
+    try:
+        info = run(vertical, primary_layout)
+        versoes = [{"nome": "principal", "layout": info["layout"],
+                    "rotulo": VERSION_LABELS.get(info["layout"], info["layout"]), "arquivo": str(vertical)}]
+        extra = variant_path(clip, "blur")
+        if style.versoes == "ambas" and info["layout"] != "blur":
+            run(extra, "blur")
+            versoes.append({"nome": "blur", "layout": "blur", "rotulo": VERSION_LABELS["blur"], "arquivo": str(extra)})
+        elif extra.exists():
+            extra.unlink()  # sobrou de um render anterior com outra configuração
     except RenderError as e:
         meta.update({"estado": "erro", "erro": str(e)})
         write_meta(clip, meta)
@@ -83,8 +107,8 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
     inside = [w for w in words if plano["inicio"] <= w.start < plano["fim"]]
     transcript = " ".join(w.text for w in inside)
     meta.update({
-        "estado": "pronto", "vertical": str(vertical), "credito": credito, "transcricao": transcript,
-        "palavras": [[round(w.start, 3), round(w.end, 3), w.text] for w in words],
+        "estado": "pronto", "vertical": str(vertical), "versoes": versoes, "credito": credito,
+        "transcricao": transcript, "palavras": [[round(w.start, 3), round(w.end, 3), w.text] for w in words],
         "legenda_blocos": blocks_of(inside, style), "legendas": len(inside), "plano": plano, "render": info,
         "layout": info["layout"], "render_s": round(time.time() - t0, 1),
     })

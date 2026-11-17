@@ -47,6 +47,8 @@ class Style:
     tirar_pausas: bool = False
     pausa_max: float = 1.2
     limpar_audio: bool = True
+    # versões de cada corte: ambas (câmera em cima + fundo desfocado) | camera | desfocado
+    versoes: str = "ambas"
     # marca d'água (o .env MARCA_DAGUA, se existir, tem prioridade)
     marca_dagua: str = "@grandtheftclipsBR"
     avisos: tuple[str, ...] = field(default=(), compare=False)
@@ -113,6 +115,9 @@ def parse_style(data: object) -> Style:
                 avisos.append(f"{key}: {val} fora de {lo:g}–{hi:g}, usando {default!r}")
                 continue
         values[key] = val
+    if values.get("versoes") not in (None, "ambas", "camera", "desfocado"):
+        avisos.append(f"versoes: use ambas, camera ou desfocado (veio {values['versoes']!r}); usando 'ambas'")
+        values.pop("versoes")
     style = replace(base, **values)  # type: ignore[arg-type]
     if style.duracao_min > style.duracao_max:
         avisos.append("duracao_min maior que duracao_max: usando o padrão das duas")

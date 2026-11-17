@@ -34,5 +34,8 @@ tirar_pausas: false            # corta silêncios longos (em gameplay, silêncio
 pausa_max: 1.2                 # segundos de silêncio a partir dos quais corta
 limpar_audio: true             # redução leve de ruído
 
+# --- Versões de cada corte ---
+versoes: ambas                 # ambas = câmera em cima E jogo inteiro com fundo desfocado | camera | desfocado
+
 # --- Marca d'água (o MARCA_DAGUA do .env tem prioridade) ---
 marca_dagua: "@grandtheftclipsBR"

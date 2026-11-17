@@ -146,3 +146,29 @@ def test_pending_sorted_by_viral_score(tmp_path: Path) -> None:
     _make(tmp_path, "fazendo", estado="renderizando")
     ids = [c["id"].split("/")[-1] for c in TestClient(create_app(tmp_path)).get("/api/clips").json()]
     assert ids == ["alta", "media", "baixa", "fazendo"]
+
+
+def test_approve_chosen_version_or_both(tmp_path: Path) -> None:
+    from clipper.postprocess.job import variant_path
+
+    mp4 = _make(tmp_path, "v")
+    variant_path(mp4, "blur").write_bytes(b"desfocado")
+    m = read_meta(mp4)
+    m["versoes"] = [{"nome": "principal", "layout": "stack", "rotulo": "Câmera em cima", "arquivo": m["vertical"]},
+                    {"nome": "blur", "layout": "blur", "rotulo": "Fundo desfocado", "arquivo": "x"}]
+    write_meta(mp4, m)
+    c = TestClient(create_app(tmp_path))
+    assert c.get("/media/2026-11-18/v?tipo=blur").content == b"desfocado"
+    assert c.post("/api/clips/2026-11-18/v/aprovar", json={"titulo": "t", "versao": "diagonal"}).status_code == 409
+    r = c.post("/api/clips/2026-11-18/v/aprovar", json={"titulo": "Gaules surtou", "versao": "ambas"})
+    assert r.status_code == 200
+    files = sorted(p.name for p in (tmp_path / "aprovados").rglob("*.mp4"))
+    assert files == ["v - Gaules surtou desfocado.mp4", "v - Gaules surtou.mp4"]
+    assert len(read_meta(mp4)["aprovados"]) == 2
+
+
+def test_old_clip_without_versions_still_approves_main(tmp_path: Path) -> None:
+    _make(tmp_path, "old")
+    c = TestClient(create_app(tmp_path))
+    assert c.post("/api/clips/2026-11-18/old/aprovar", json={"titulo": "x", "versao": "blur"}).status_code == 409
+    assert c.post("/api/clips/2026-11-18/old/aprovar", json={"titulo": "x"}).status_code == 200

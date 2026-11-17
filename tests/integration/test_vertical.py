@@ -198,3 +198,18 @@ def test_caption_font_found_in_project_fonts(tmp_path: Path, monkeypatch: pytest
     render_vertical(src, tmp_path / "f_vertical.mp4", "@Fulano · Twitch", [Caption(0, 1.5, "vai ter um cara")],
                     layout="blur")
     assert "Style: Corte,DejaVu Sans," in (tmp_path / "f_vertical.ass").read_text(encoding="utf-8")
+
+
+def test_both_versions_rendered(tmp_path: Path) -> None:
+    from clipper.postprocess.job import apply_edits, variant_path, write_meta
+
+    src = _clip(tmp_path / "b.mp4", 3)
+    write_meta(src, {"estado": "pronto", "streamer": "Cross", "plataforma": "youtube", "credito": "@Cross · YouTube",
+                     "duracao_original_s": 3.0, "palavras": [[0.5, 1.0, "olha"]],
+                     "plano": {"inicio": 0.0, "fim": 3.0, "gancho": "", "layout": "center", "emojis": False,
+                               "pausas": False}})
+    m = apply_edits(src, {"gancho": "teste"})
+    assert [v["nome"] for v in m["versoes"]] == ["principal", "blur"]
+    assert variant_path(src, "blur").exists() and variant_path(src, "principal").exists()
+    v = next(s for s in _probe(variant_path(src, "blur"))["streams"] if s["codec_type"] == "video")
+    assert (v["width"], v["height"]) == (1080, 1920)

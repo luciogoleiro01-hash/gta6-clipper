@@ -17,11 +17,19 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from clipper.postprocess.job import LAYOUTS, apply_caption_edits, apply_edits, read_meta, write_meta
+from clipper.postprocess.job import (
+    LAYOUTS,
+    apply_caption_edits,
+    apply_edits,
+    read_meta,
+    variant_path,
+    write_meta,
+)
 
 
 class Approve(BaseModel):
     titulo: str
+    versao: str = "principal"   # principal | blur | ambas (US18)
 
 
 class CaptionEdit(BaseModel):
@@ -109,11 +117,13 @@ def create_app(data_dir: Path) -> FastAPI:
     @app.get("/media/{clip_id:path}")
     def media(clip_id: str, tipo: str = "vertical") -> FileResponse:
         mp4 = find(clip_id)
-        if tipo == "vertical":
-            v = mp4.with_name(mp4.stem + "_vertical.mp4")
-            if v.exists():
-                return FileResponse(v, media_type="video/mp4")
-        return FileResponse(mp4, media_type="video/mp4")
+        if tipo in ("vertical", "principal"):
+            v = variant_path(mp4, "principal")
+        elif tipo == "blur":
+            v = variant_path(mp4, "blur")
+        else:
+            v = mp4
+        return FileResponse(v if v.exists() else mp4, media_type="video/mp4")
 
     @app.post("/api/clips/{clip_id:path}/aprovar")
     def approve(clip_id: str, body: Approve) -> dict:
@@ -123,18 +133,27 @@ def create_app(data_dir: Path) -> FastAPI:
             raise HTTPException(409, f"já {m['decisao']}")
         if m.get("estado") != "pronto" or not m.get("vertical") or not Path(m["vertical"]).exists():
             raise HTTPException(409, "o vertical ainda não está pronto")
+        nomes = {v["nome"] for v in (m.get("versoes") or [])} or {"principal"}
+        escolhidas = [n for n in ("principal", "blur") if n in nomes] if body.versao == "ambas" else [body.versao]
+        if any(n not in nomes or not variant_path(mp4, n).exists() for n in escolhidas):
+            raise HTTPException(409, f"versão '{body.versao}' não existe para este clipe")
         day = time.strftime("%Y-%m-%d")
         dest = approved_dir / day
         dest.mkdir(parents=True, exist_ok=True)
-        base = _safe(f"{mp4.stem} - {body.titulo}")
-        video = dest / f"{base}.mp4"
-        shutil.copy2(m["vertical"], video)
         texto = f"{body.titulo}\n\n{m.get('descricao', '')}\n"
-        (dest / f"{base}.postar.txt").write_text(texto, encoding="utf-8")
+        arquivos = []
+        for n in escolhidas:
+            sufixo = "" if n == "principal" else f" ({'desfocado' if n == 'blur' else n})"
+            base = _safe(f"{mp4.stem} - {body.titulo}{sufixo}")
+            video = dest / f"{base}.mp4"
+            shutil.copy2(variant_path(mp4, n), video)
+            (dest / f"{base}.postar.txt").write_text(texto, encoding="utf-8")
+            arquivos.append(video)
+        video = arquivos[0]
         m.update({"decisao": "aprovado", "titulo": body.titulo, "aprovado_em": video.as_posix(),
-                  "decidido_ms": int(time.time() * 1000)})
+                  "aprovados": [a.as_posix() for a in arquivos], "decidido_ms": int(time.time() * 1000)})
         write_meta(mp4, m)
-        (dest / f"{base}.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+        (dest / f"{video.stem}.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"ok": True, "arquivo": str(video)}
 
     @app.post("/api/clips/{clip_id:path}/legenda", status_code=202)

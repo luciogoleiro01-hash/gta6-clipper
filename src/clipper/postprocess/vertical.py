@@ -540,7 +540,12 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     # emojis (PNG por cima, no tempo final)
     cues = plan_emojis(words, style.emoji_intervalo_min) if emojis_on and words else []
     size = style.emoji_tamanho
-    emoji_y = TOP_H + 26 if layout == "stack" else caption_y - int(style.legenda_tamanho * 1.25) - size
+    if layout == "stack":
+        emoji_y = TOP_H + 26                      # logo abaixo da divisão, sem cobrir o rosto
+    elif layout == "blur":
+        emoji_y = caption_y + 24                  # abaixo da legenda, na faixa desfocada
+    else:
+        emoji_y = caption_y - int(style.legenda_tamanho * 1.25) - size
 
     pre = f"fps={plan.fps}"
     if cutting:
