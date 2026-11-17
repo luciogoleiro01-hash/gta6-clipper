@@ -40,10 +40,29 @@ def _model(size: str) -> object:
         return _models[size]
 
 
+def load_audio(path: Path) -> object:
+    """Áudio mono 16 kHz em float32 via ffmpeg (evita depender do PyAV, que mudou a API)."""
+    import os
+    import subprocess
+
+    import numpy as np
+
+    from clipper.tools import ffmpeg_path
+
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+    r = subprocess.run([ffmpeg_path(), "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path),
+                        "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                       capture_output=True, timeout=120, creationflags=flags)
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg não extraiu o áudio: {r.stderr.decode(errors='replace')[-200:]}")
+    return np.frombuffer(r.stdout, dtype=np.float32)
+
+
 def transcribe(path: Path, model_size: str = "base", language: str | None = "pt") -> list[Word]:
     model = _model(model_size)
+    audio = load_audio(path)
     with _lock:  # um modelo, uma transcrição por vez (CPU)
-        segments, _info = model.transcribe(str(path), language=language, word_timestamps=True,  # type: ignore[attr-defined]
+        segments, _info = model.transcribe(audio, language=language, word_timestamps=True,  # type: ignore[attr-defined]
                                            vad_filter=True, beam_size=1)
         words = [Word(w.start, w.end, w.word.strip()) for seg in segments for w in (seg.words or [])
                  if w.word.strip()]

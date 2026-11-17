@@ -33,6 +33,25 @@ def create_app(data_dir: Path) -> FastAPI:
     approved_dir = data_dir / "aprovados"
     app = FastAPI(title="GTA6 Clipper — revisão")
 
+    @app.on_event("startup")
+    async def _quiet_windows_resets() -> None:
+        """No Windows o navegador fecha a conexão do vídeo ao pular/trocar de clipe e o asyncio imprime
+        ConnectionResetError (WinError 10054). É inofensivo: ignoramos só esse caso."""
+        import asyncio
+
+        loop = asyncio.get_running_loop()
+        default = loop.get_exception_handler()
+
+        def handler(lp: asyncio.AbstractEventLoop, ctx: dict) -> None:
+            if isinstance(ctx.get("exception"), ConnectionResetError | ConnectionAbortedError):
+                return
+            if default:
+                default(lp, ctx)
+            else:
+                lp.default_exception_handler(ctx)
+
+        loop.set_exception_handler(handler)
+
     def all_clips() -> list[dict]:
         out = []
         for meta_file in clips_dir.rglob("*.json"):

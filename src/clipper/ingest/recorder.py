@@ -59,10 +59,13 @@ class Recorder:
         self.state = "iniciando"
         self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, cleanup: bool = True) -> None:
         self._stop.set()
         self._kill()
         self.state = "parado"
+        if cleanup:  # apaga os segmentos de vídeo (os clipes já foram cortados); mantém logs e sinais
+            for seg in self.base_dir.rglob("seg_*.ts"):
+                seg.unlink(missing_ok=True)
 
     def alive(self) -> bool:
         return self._thread.is_alive()

@@ -1,9 +1,11 @@
 """Render vertical 1080×1920 para Shorts/Reels/TikTok (FR-011, research R8).
 
 Layouts:
-- `blur` (padrão): a live inteira (16:9) no centro, fundo com a mesma imagem ampliada e borrada.
-  Nunca corta a facecam, funciona com qualquer layout de stream.
-- `center`: recorte 9:16 do centro (tela cheia, mas perde laterais e, em geral, a facecam).
+- `auto` (padrão): detecta o rosto do streamer. Achou facecam → `stack`; rosto grande (live só de câmera)
+  → `center`; não achou → `blur`.
+- `stack`: facecam em cima (40% da tela) e jogo embaixo — o formato clássico de cortes.
+- `blur`: a live inteira (16:9) no centro, fundo com a mesma imagem ampliada e borrada.
+- `center`: recorte 9:16 do centro.
 
 Crédito ao streamer é obrigatório (constituição, Art. III): sem texto de crédito o render falha.
 Textos vão em arquivos ao lado do clipe e o ffmpeg roda nessa pasta, para não ter de escapar caminhos.
@@ -22,6 +24,8 @@ from clipper.tools import ffmpeg_has_encoder, ffmpeg_path
 W, H = 1080, 1920
 VIDEO_H = 608  # 1080 × 9/16
 VIDEO_Y = (H - VIDEO_H) // 2
+TOP_H = 768    # facecam no layout stack
+BOTTOM_H = H - TOP_H
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
 FONT_CANDIDATES = [
@@ -39,6 +43,142 @@ class Caption:
     start: float
     end: float
     text: str
+
+
+@dataclass(frozen=True)
+class Box:
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+def find_overlay(src: Path, face: Box, fw: int, fh: int, samples: int = 12) -> Box | None:
+    """Moldura da facecam: bordas que ficam paradas (média das bordas de vários quadros) em volta do rosto."""
+    try:
+        import cv2  # type: ignore[import-not-found]
+        import numpy as np
+    except ImportError:
+        return None
+    cap = cv2.VideoCapture(str(src))
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
+    acc, k = None, 0
+    for i in range(samples):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(n * (i + 0.5) / samples))
+        ok, frame = cap.read()
+        if not ok:
+            continue
+        e = cv2.Canny(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), 60, 160).astype(np.float32) / 255
+        acc = e if acc is None else acc + e
+        k += 1
+    cap.release()
+    if acc is None:
+        return None
+    acc /= k
+    fx, fy, w, h = face.x, face.y, face.w, face.h
+    xs0, xs1 = max(0, fx - w), min(fw, fx + 2 * w)
+
+    def best_row(lo: int, hi: int) -> int | None:
+        rows = [(float(acc[y, xs0:xs1].mean()), y) for y in range(max(0, lo), min(fh, hi))]
+        good = [r for r in rows if r[0] >= 0.35]
+        return max(good)[1] if good else None
+
+    top = best_row(fy - 3 * h, fy)
+    bottom = best_row(fy + h // 2, fy + 4 * h)  # o queixo às vezes passa da moldura
+    top = 0 if top is None and fy < 3 * h else top
+    bottom = fh if bottom is None and fh - (fy + h) < 3 * h else bottom
+    if top is None or bottom is None or bottom - top < 1.3 * h:
+        return None
+
+    def best_col(lo: int, hi: int) -> int | None:
+        cols = [(float(acc[top + 3:bottom - 3, x].mean()), x) for x in range(max(0, lo), min(fw, hi))]
+        good = [c for c in cols if c[0] >= 0.3]
+        return max(good)[1] if good else None
+
+    left = best_col(fx - 4 * w, fx)
+    right = best_col(fx + w, fx + 5 * w)
+    left = 0 if left is None and fx < 3 * w else left
+    right = fw if right is None and fw - (fx + w) < 3 * w else right
+    if left is None or right is None or right - left < 1.8 * w:
+        return None
+    pad = 3  # tira a própria linha da moldura
+    box = Box(left + pad, top + pad, right - left - 2 * pad, bottom - top - 2 * pad)
+    aspect = box.w / max(box.h, 1)
+    if not 0.9 <= aspect <= 2.6:
+        return None
+    return Box(box.x // 2 * 2, box.y // 2 * 2, box.w // 2 * 2, box.h // 2 * 2)
+
+
+def detect_face(src: Path, samples: int = 8) -> tuple[Box, int, int] | None:
+    """Rosto mais estável do clipe (aparece em ≥ metade das amostras, no mesmo lugar).
+    Retorna (rosto, largura, altura) em pixels do vídeo de origem, ou None."""
+    try:
+        import cv2  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    if casc.empty():
+        return None
+    cap = cv2.VideoCapture(str(src))
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
+    fw, fh = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    if not fw or not fh:
+        return None
+    scale = 640 / fw
+    found: list[Box] = []
+    for i in range(samples):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(n * (i + 0.5) / samples))
+        ok, frame = cap.read()
+        if not ok:
+            continue
+        g = cv2.cvtColor(cv2.resize(frame, (640, int(fh * scale))), cv2.COLOR_BGR2GRAY)
+        for x, y, w, h in casc.detectMultiScale(g, 1.1, 5, minSize=(18, 18)):
+            found.append(Box(int(x / scale), int(y / scale), int(w / scale), int(h / scale)))
+    cap.release()
+    if not found:
+        return None
+    # agrupa por proximidade e fica com o grupo mais frequente (a facecam não se mexe)
+    best: list[Box] = []
+    for b in found:
+        group = [o for o in found if abs((o.x + o.w / 2) - (b.x + b.w / 2)) < b.w * 0.6
+                 and abs((o.y + o.h / 2) - (b.y + b.h / 2)) < b.h * 0.6]
+        if len(group) > len(best):
+            best = group
+    if len(best) < max(3, samples // 2):
+        return None
+    k = len(best)
+    face = Box(sum(b.x for b in best) // k, sum(b.y for b in best) // k,
+               sum(b.w for b in best) // k, sum(b.h for b in best) // k)
+    return face, fw, fh
+
+
+def facecam_crop(face: Box, fw: int, fh: int, aspect: float = W / TOP_H) -> Box:
+    """Retângulo da facecam em volta do rosto, na proporção da faixa de cima."""
+    cx, cy = face.x + face.w / 2, face.y + face.h / 2 + face.h * 0.15
+    w, h = face.w * 3.2, face.h * 2.4
+    if w / h < aspect:
+        w = h * aspect
+    else:
+        h = w / aspect
+    w, h = min(w, fw), min(h, fh)
+    x = min(max(0, cx - w / 2), fw - w)
+    y = min(max(0, cy - h / 2), fh - h)
+    return Box(int(x) // 2 * 2, int(y) // 2 * 2, int(w) // 2 * 2, int(h) // 2 * 2)
+
+
+def choose_layout(src: Path) -> tuple[str, Box | None]:
+    det = detect_face(src)
+    if det is None:
+        return "blur", None
+    face, fw, fh = det
+    if face.w > fw * 0.16:  # rosto grande: live de câmera (conversa, IRL)
+        return "center", None
+    return "stack", find_overlay(src, face, fw, fh) or facecam_crop(face, fw, fh)
+
+
+def top_height(cam: Box) -> int:
+    """Altura da faixa da câmera: a proporção da moldura, entre 30% e 47% da tela."""
+    return int(min(900, max(580, W * cam.h / max(cam.w, 1)))) // 2 * 2
 
 
 def find_font() -> str | None:
@@ -69,9 +209,10 @@ def ass_time(t: float) -> str:
     return f"{int(h)}:{int(m):02d}:{s:05.2f}"
 
 
-def write_ass(captions: list[Caption], path: Path, font_name: str = "Arial") -> Path:
-    """Legenda grande, centralizada logo abaixo do vídeo, contorno preto (estilo cortes)."""
-    margin_v = H - (VIDEO_Y + VIDEO_H) - 170
+def write_ass(captions: list[Caption], path: Path, font_name: str = "Arial", margin_v: int | None = None) -> Path:
+    """Legenda grande, centralizada, contorno preto (estilo cortes)."""
+    if margin_v is None:
+        margin_v = H - (VIDEO_Y + VIDEO_H) - 170
     head = (
         "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\n\n"
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
@@ -89,10 +230,26 @@ def write_ass(captions: list[Caption], path: Path, font_name: str = "Arial") -> 
     return path
 
 
-def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str | None) -> str:
+def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str | None,
+                 cam: Box | None = None, src_w: int = 1280, src_h: int = 720) -> str:
     fontopt = f":fontfile='{_ff_escape(font)}'" if font else ""
-    credit_y = VIDEO_Y - 150 if layout == "blur" else 140
-    if layout == "center":
+    credit_y = {"blur": VIDEO_Y - 150, "stack": TOP_H - 40}.get(layout, 140)
+    if layout == "stack" and cam is not None:
+        th = top_height(cam)
+        bh = H - th
+        credit_y = th - 40
+        # recorta a moldura na proporção da faixa (sem distorcer), centralizado
+        want = W / th
+        cw, ch = (cam.w, int(cam.w / want)) if cam.w / cam.h < want else (int(cam.h * want), cam.h)
+        cw, ch = min(cw, cam.w) // 2 * 2, min(ch, cam.h) // 2 * 2
+        cx, cy = cam.x + (cam.w - cw) // 2, cam.y + (cam.h - ch) // 2
+        gw = min(src_w, int(src_h * W / bh) // 2 * 2)  # recorte do jogo na proporção da faixa de baixo
+        gx = max(0, (src_w - gw) // 2)
+        chain = (f"[0:v]split=2[a][b];"
+                 f"[a]crop={cw}:{ch}:{cx}:{cy},scale={W}:{th}[top];"
+                 f"[b]crop={gw}:{src_h}:{gx}:0,scale={W}:{bh}[bot];"
+                 f"[top][bot]vstack=inputs=2[v0]")
+    elif layout == "center":
         chain = f"[0:v]scale=-2:{H},crop={W}:{H}[v0]"
     else:
         chain = (f"[0:v]split=2[a][b];"
@@ -108,8 +265,22 @@ def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str 
     return chain
 
 
+def _probe_size(src: Path) -> tuple[int, int]:
+    try:
+        import cv2  # type: ignore[import-not-found]
+
+        cap = cv2.VideoCapture(str(src))
+        w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap.release()
+        if w and h:
+            return w, h
+    except ImportError:
+        pass
+    return 1280, 720
+
+
 def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] | None = None,
-                    layout: str = "blur", fps: int = 30) -> Path:
+                    layout: str = "auto", fps: int = 30) -> Path:
     """Gera o vertical. Lança RenderError se faltar crédito ou se o ffmpeg falhar."""
     if not credit or len(credit.strip()) < 3:
         raise RenderError("crédito ao streamer é obrigatório (constituição, Art. III)")
@@ -117,10 +288,19 @@ def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] |
     workdir.mkdir(parents=True, exist_ok=True)
     credit_file = out.with_suffix(".credito.txt")
     credit_file.write_text(credit.strip(), encoding="utf-8")
+    cam = None
+    if layout == "auto":
+        layout, cam = choose_layout(src)
+    elif layout == "stack":
+        layout, cam = choose_layout(src)
+        if layout != "stack":
+            layout = "blur"
+    src_w, src_h = _probe_size(src) if layout == "stack" else (1280, 720)
     ass_name = None
     if captions:
-        ass_name = write_ass(captions, out.with_suffix(".ass")).name
-    vf = build_filter(layout, credit_file.name, find_font(), ass_name)
+        margin = {"stack": H - (top_height(cam) if cam else TOP_H) - 330, "center": 420}.get(layout)
+        ass_name = write_ass(captions, out.with_suffix(".ass"), margin_v=margin).name
+    vf = build_filter(layout, credit_file.name, find_font(), ass_name, cam, src_w, src_h)
     cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src.resolve()),
            "-filter_complex", vf, "-map", "[v]", "-map", "0:a:0?", "-r", str(fps),
            *video_encoder(), "-pix_fmt", "yuv420p",
@@ -129,4 +309,5 @@ def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] |
     r = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, timeout=600, creationflags=_NO_WINDOW)
     if r.returncode != 0 or not out.exists():
         raise RenderError(f"ffmpeg falhou no vertical: {r.stderr.strip()[-400:]}")
+    out.with_suffix(".layout.txt").write_text(layout, encoding="utf-8")
     return out

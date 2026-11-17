@@ -81,3 +81,29 @@ def test_titles_and_credit() -> None:
     assert credit_text("Davy Jones (Kick)", "kick") == "@Davy Jones · Kick"
     s = suggest("Davy Jones (Kick)", "kick", "https://kick.com/davyjones", "Não acredito nisso. Mano!")
     assert len(s["titulos"]) == 3 and "#DavyJones" in s["hashtags"]  # type: ignore[operator]
+
+
+def test_stack_layout_geometry() -> None:
+    from clipper.postprocess.vertical import Box, build_filter, facecam_crop, top_height
+
+    cam = Box(2, 318, 246, 136)  # moldura real da facecam do Gaules (720p)
+    th = top_height(cam)
+    assert 580 <= th <= 900 and th % 2 == 0
+    vf = build_filter("stack", "c.txt", None, "l.ass", cam, 1280, 720)
+    assert "vstack=inputs=2" in vf and f"scale=1080:{th}" in vf and f"scale=1080:{1920 - th}" in vf
+    assert "subtitles='l.ass'" in vf and "drawtext=textfile='c.txt'" in vf
+    est = facecam_crop(Box(68, 382, 86, 86), 1280, 720)
+    assert est.x >= 0 and est.y >= 0 and est.x + est.w <= 1280 and est.y + est.h <= 720
+
+
+def test_no_face_falls_back_to_blur(tmp_path: Path) -> None:
+    from clipper.postprocess.vertical import choose_layout
+
+    assert choose_layout(_clip(tmp_path / "semrosto.mp4", 3)) == ("blur", None)
+
+
+def test_load_audio_without_pyav(tmp_path: Path) -> None:
+    from clipper.postprocess.transcriber import load_audio
+
+    audio = load_audio(_clip(tmp_path / "a.mp4", 2))
+    assert 30_000 <= len(audio) <= 34_000  # ~2 s a 16 kHz

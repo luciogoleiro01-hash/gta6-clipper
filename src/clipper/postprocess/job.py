@@ -41,7 +41,7 @@ def write_meta(clip: Path, meta: dict) -> None:
 
 
 def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper_model: str = "base",
-                 language: str | None = "pt", layout: str = "blur") -> dict:
+                 language: str | None = "pt", layout: str = "auto") -> dict:
     meta = read_meta(clip)
     meta.update({"streamer": label, "plataforma": platform, "origem": source_url, "estado": "renderizando"})
     write_meta(clip, meta)
@@ -65,8 +65,10 @@ def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper
         meta.update({"estado": "erro", "erro": str(e)})
         write_meta(clip, meta)
         return meta
+    lay = vertical.with_suffix(".layout.txt")
     meta.update({
         "estado": "pronto", "vertical": str(vertical), "credito": credito, "transcricao": transcript,
+        "layout": lay.read_text(encoding="utf-8") if lay.exists() else layout,
         "legendas": len(captions), "transcricao_s": round(t1 - t0, 1), "render_s": round(time.time() - t1, 1),
         **suggest(label, platform, source_url, transcript),
     })
