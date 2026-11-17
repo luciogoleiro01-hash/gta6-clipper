@@ -5,11 +5,17 @@ Requer um app criado em kick.com → Configurações → Desenvolvedor (client i
 
 from __future__ import annotations
 
+import re
 import time
 
 import httpx
 
 from .models import LiveStream, MissingCredentials, PlatformError, iso_to_ms, short_lang
+
+def _norm(name: str) -> str:
+    """'Grand Theft Auto VI (GTA)' → 'grand theft auto vi'."""
+    return re.sub(r"\s*\([^)]*\)\s*$", "", name).casefold().strip()
+
 
 TOKEN_URL = "https://id.kick.com/oauth/token"
 API = "https://api.kick.com/public/v1"
@@ -60,9 +66,12 @@ class KickDiscovery:
         if self.category_id:
             return self.category_id
         data = (await self._get("/categories", {"q": self.category_name})).get("data") or []
-        wanted = self.category_name.casefold()
-        exact = [c for c in data if str(c.get("name", "")).casefold() == wanted]
-        pick = exact[0] if exact else None
+        wanted = _norm(self.category_name)
+        exact = [c for c in data if str(c.get("name", "")).casefold().strip() == self.category_name.casefold()]
+        # A Kick usa sufixos como "Grand Theft Auto VI (GTA)": compara sem o trecho entre parênteses,
+        # mas exige o nome inteiro (não confunde "Grand Theft Auto V" com "VI").
+        loose = [c for c in data if _norm(str(c.get("name", ""))) == wanted]
+        pick = (exact or loose or [None])[0]
         if not pick:
             names = ", ".join(str(c.get("name")) for c in data[:5]) or "nenhuma"
             raise PlatformError(f"Kick: categoria '{self.category_name}' não encontrada (vistas: {names});"

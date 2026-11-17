@@ -130,6 +130,29 @@ async def test_kick_resolves_category_by_exact_name() -> None:
     assert streams[0].viewers == 70000
 
 
+async def test_kick_matches_name_with_parenthetical_suffix() -> None:
+    """Na Kick real a categoria se chama 'Grand Theft Auto VI (GTA)' (visto em 17/11/2026)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = urlparse(str(request.url))
+        if url.netloc == "id.kick.com":
+            return _json({"access_token": "ktok", "expires_in": 3600})
+        if url.path == "/public/v1/categories":
+            return _json({"data": [
+                {"id": 1, "name": "Grand Theft Auto"},
+                {"id": 4, "name": "Grand Theft Auto IV"},
+                {"id": 5, "name": "Grand Theft Auto V (GTA)"},
+                {"id": 66, "name": "Grand Theft Auto VI (GTA)"},
+            ]})
+        assert parse_qs(url.query)["category_id"] == ["66"]
+        return _json({"data": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        kd = KickDiscovery(c, client_id="kid", client_secret="ks")
+        await kd.top(limit=5)
+    assert kd.category_id == 66
+
+
 # ---------- ranking ----------
 
 class FakeSource:
