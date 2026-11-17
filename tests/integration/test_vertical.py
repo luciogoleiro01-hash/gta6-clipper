@@ -43,6 +43,7 @@ def test_vertical_has_size_audio_and_requires_credit(tmp_path: Path) -> None:
     assert 5.0 <= float(info["format"]["duration"]) <= 7.0
     assert (tmp_path / "corte_vertical.credito.txt").read_text(encoding="utf-8") == "@CROSS · YOUTUBE"
     assert "NÃO ACREDITO" in (tmp_path / "corte_vertical.ass").read_text(encoding="utf-8")
+    assert (tmp_path / "corte_vertical.marca.txt").read_text(encoding="utf-8") == "@grandtheftclipsBR"
     with pytest.raises(RenderError):
         render_vertical(src, tmp_path / "sem_credito.mp4", "")
 
@@ -95,7 +96,10 @@ def test_stack_layout_geometry() -> None:
     assert th == 960
     vf = build_filter("stack", "c.txt", None, "l.ass", cam, 1280, 720)
     assert "vstack=inputs=2" in vf and "scale=1080:960" in vf
-    assert "subtitles='l.ass'" in vf and "drawtext=textfile='c.txt'" in vf and "y=1750" in vf
+    assert "subtitles='l.ass'" in vf and "drawtext=textfile='c.txt'" in vf and "y=1730" in vf
+    assert "fontsize=40" in vf and "marca" not in vf  # sem marca d'água quando não pedida
+    vf2 = build_filter("stack", "c.txt", None, None, cam, 1280, 720, watermark_file="m.txt")
+    assert "drawtext=textfile='m.txt'" in vf2 and "white@0.35" in vf2 and "y=1782" in vf2
     from clipper.postprocess.vertical import gameplay_x
 
     gx = gameplay_x(1280, 810, moldura)  # câmera à esquerda: o jogo começa depois da moldura
@@ -116,3 +120,38 @@ def test_load_audio_without_pyav(tmp_path: Path) -> None:
 
     audio = load_audio(_clip(tmp_path / "a.mp4", 2))
     assert 30_000 <= len(audio) <= 34_000  # ~2 s a 16 kHz
+
+
+def test_watermark_configurable_and_can_be_disabled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from clipper.postprocess.vertical import watermark_text
+
+    monkeypatch.setenv("MARCA_DAGUA", "@outrocanal")
+    assert watermark_text() == "@outrocanal"
+    src = _clip(tmp_path / "w.mp4", 2)
+    render_vertical(src, tmp_path / "w_vertical.mp4", "@Fulano · Twitch", layout="blur", watermark="")
+    assert not (tmp_path / "w_vertical.marca.txt").exists()
+
+
+def test_caption_edit_keeps_times_and_rerenders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from clipper.postprocess import job
+    from clipper.postprocess.job import apply_caption_edits, read_meta, retime, write_meta
+
+    blocos = [[0.5, 1.5, "olha iso"], [1.5, 2.8, "nao credito"]]
+    same = retime(blocos, ["olha isso", "não acredito"])
+    assert [(c.start, c.end, c.text) for c in same] == [(0.5, 1.5, "olha isso"), (1.5, 2.8, "não acredito")]
+    more = retime(blocos, ["olha", "isso aqui", "não acredito"])
+    assert len(more) == 3 and more[0].start == 0.5 and more[-1].end <= 2.8 + 0.3
+
+    src = _clip(tmp_path / "e.mp4", 3)
+    write_meta(src, {"estado": "pronto", "streamer": "Cross", "plataforma": "youtube", "origem": "https://y/x",
+                     "credito": "@Cross · YouTube", "layout": "blur", "legenda_blocos": blocos,
+                     "decisao": None})
+    seen = {}
+    real = job.render_vertical
+    monkeypatch.setattr(job, "render_vertical",
+                        lambda *a, **k: seen.setdefault("caps", a[3]) and real(*a, **k))
+    m = apply_caption_edits(src, ["olha isso", "não acredito"])
+    assert m["estado"] == "pronto" and m["legenda_editada"]
+    assert [c.text for c in seen["caps"]] == ["olha isso", "não acredito"]
+    assert read_meta(src)["transcricao"] == "olha isso não acredito"
+    assert "não acredito" in (tmp_path / "e_vertical.ass").read_text(encoding="utf-8").lower()

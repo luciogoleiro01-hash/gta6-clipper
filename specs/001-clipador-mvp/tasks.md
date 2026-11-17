@@ -56,6 +56,7 @@ Estimativas em horas de uma pessoa. Total P1 ≈ 30 h → precisa de 2 pessoas o
 - [x] **T110 [US1]** Fase A — `clipper ao-vivo`: vigia → grava automaticamente quem entrar em GTA VI (streamlink/yt-dlp → ffmpeg segmentos de 2 s com horário real, buffer de 10 min), tecla para clipar os últimos 35 s, `--teste URL` para ensaiar com qualquer live; ffmpeg no instalador do Windows · até 15h
 - [x] **T111 [US2]** Fase B — chat da Twitch (IRC anônimo), chat do YouTube (`yt-dlp` live_chat), volume por segmento, scorer (R6) gerando candidatos automáticos · até 18h
 - [x] **T112 [US3][US4]** Fase C — vertical 9:16 + crédito + legenda (faster-whisper CPU), página local de aprovação · até 21h
+  - [x] T112b legenda mais fiel (whisper `small` no notebook / `medium` no PC de casa, beam 5, vocabulário de GTA/live), correção da legenda na página de aprovação (FR-019) e marca d'água `@grandtheftclipsBR` abaixo do crédito menor (FR-020)
 - [ ] **T043** Ensaio 21h–23h com lives reais; roteiro de instalação no PC de produção
 
 - [ ] **T033 [US1]** `Ingestor`: subprocesso streamlink/yt-dlp → ffmpeg segment; nomeia `seg_<ms>.ts`; reconexão com backoff exponencial (1 s → 60 s); emite `SegmentClosed` (watch do diretório com `watchfiles`) — `ingest/ingestor.py` · 3 h

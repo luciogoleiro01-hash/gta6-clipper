@@ -56,3 +56,24 @@ def test_path_traversal_blocked(tmp_path: Path) -> None:
     c = TestClient(create_app(tmp_path))
     assert c.get("/media/../segredo").status_code == 404
     assert c.post("/api/clips/../segredo/descartar").status_code == 404
+
+
+def test_caption_edit_endpoint(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import clipper.review.app as review
+
+    called = {}
+    monkeypatch.setattr(review, "apply_caption_edits", lambda mp4, linhas: called.update(mp4=mp4, linhas=linhas))
+    mp4 = _make(tmp_path, "a")
+    c = TestClient(create_app(tmp_path))
+    r = c.post("/api/clips/2026-11-18/a/legenda", json={"linhas": ["olha isso", "", " não acredito "]})
+    assert r.status_code == 202 and r.json()["linhas"] == 2
+    import time
+    for _ in range(50):
+        if called:
+            break
+        time.sleep(0.02)
+    assert called["linhas"] == ["olha isso", "não acredito"] and called["mp4"] == mp4
+    assert read_meta(mp4)["estado"] == "renderizando"
+    # enquanto refaz, não dá para editar de novo nem aprovar
+    assert c.post("/api/clips/2026-11-18/a/legenda", json={"linhas": ["x"]}).status_code == 409
+    assert c.post("/api/clips/2026-11-18/a/aprovar", json={"titulo": "x"}).status_code == 409

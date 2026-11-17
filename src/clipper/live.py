@@ -92,7 +92,7 @@ class LiveSession:
                  auto: bool = True, threshold: float = 0.55, warmup_s: int = 120, auto_pre_s: int = 25,
                  auto_post_s: int = 10, lexicon: Lexicon | None = None,
                  signals_factory: Callable[[Target, Path], StreamSignals] | None = None,
-                 render: bool = True, render_workers: int = 1, whisper_model: str = "base",
+                 render: bool = True, render_workers: int = 1, whisper_model: str = "small",
                  echo: Echo = print) -> None:
         self.data_dir = data_dir
         self.max_lives = max_lives

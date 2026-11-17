@@ -1,7 +1,12 @@
 """Transcrição local com faster-whisper na CPU (research R7, plan §9b: GPU AMD não tem CUDA).
 
-Modelo `base` no notebook, `small` no PC de produção (ver tools.machine_profile). O modelo é baixado
-uma vez na primeira execução. Se o faster-whisper não estiver instalado, o clipe sai sem legenda.
+Modelo `small` no notebook, `medium` no PC de produção (ver tools.machine_profile; `WHISPER_MODELO`
+no .env força outro). O modelo é baixado uma vez (`clipper preparar`). Se o faster-whisper não estiver
+instalado, o clipe sai sem legenda.
+
+Fidelidade: busca em feixe (beam 5), um vocabulário de GTA/live como contexto inicial e sem herdar o
+texto do trecho anterior (evita repetição/alucinação). Mesmo assim nenhuma transcrição é perfeita: o
+operador corrige o texto na página de aprovação e o vertical é refeito (job.apply_caption_edits).
 """
 
 from __future__ import annotations
@@ -58,12 +63,26 @@ def load_audio(path: Path) -> object:
     return np.frombuffer(r.stdout, dtype=np.float32)
 
 
-def transcribe(path: Path, model_size: str = "base", language: str | None = "pt") -> list[Word]:
+# Contexto inicial: o Whisper tende a escrever as palavras que já "viu" no prompt.
+PROMPTS = {
+    "pt": ("Live de GTA 6 em português do Brasil. Rockstar, Vice City, Leonida, Lucia, Jason, polícia, "
+           "procurado, estrelas, carro, moto, tiro, assalto, missão, chat, mano, cara, véi, tá ligado, "
+           "caraca, nossa, meu Deus, que isso, ai que susto, kkkk, gameplay, streamer."),
+    "en": ("GTA 6 live stream. Rockstar, Vice City, Leonida, Lucia, Jason, cops, wanted level, stars, "
+           "car, bike, heist, mission, chat, bro, dude, oh my god, what the hell, no way, lets go."),
+}
+
+
+def transcribe(path: Path, model_size: str = "small", language: str | None = "pt") -> list[Word]:
     model = _model(model_size)
     audio = load_audio(path)
+    prompt = PROMPTS.get(language or "")
     with _lock:  # um modelo, uma transcrição por vez (CPU)
-        segments, _info = model.transcribe(audio, language=language, word_timestamps=True,  # type: ignore[attr-defined]
-                                           vad_filter=True, beam_size=1)
+        segments, _info = model.transcribe(  # type: ignore[attr-defined]
+            audio, language=language, word_timestamps=True, beam_size=5, best_of=5,
+            initial_prompt=prompt, condition_on_previous_text=False, temperature=(0.0, 0.2, 0.4),
+            vad_filter=True, vad_parameters={"min_silence_duration_ms": 300},
+            no_speech_threshold=0.6, compression_ratio_threshold=2.4)
         words = [Word(w.start, w.end, w.word.strip()) for seg in segments for w in (seg.words or [])
                  if w.word.strip()]
     return words

@@ -1,6 +1,6 @@
 """CLI `clipper` — contrato em specs/001-clipador-mvp/contracts/cli.md.
 
-Apenas `doctor` está implementado; o restante é escopo da tarefa T015 em diante.
+Comandos: doctor, top, ao-vivo, vertical, preparar, revisar. O `.env` é lido antes de qualquer comando.
 """
 
 from __future__ import annotations
@@ -18,6 +18,14 @@ EXIT_MISSING_DEP = 4
 EXIT_NOT_IMPLEMENTED = 10
 
 REQUIRED_BINARIES = ("ffmpeg", "ffprobe", "streamlink", "yt-dlp")
+
+
+@app.callback()
+def _main() -> None:
+    """GTA6 Clipper."""
+    from clipper.env import load_dotenv
+
+    load_dotenv()
 
 
 def _version(binary: str) -> str | None:

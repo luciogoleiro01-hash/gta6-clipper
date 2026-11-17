@@ -264,10 +264,23 @@ def gameplay_x(src_w: int, gw: int, avoid: Box | None) -> int:
     return gx // 2 * 2
 
 
+DEFAULT_WATERMARK = "@grandtheftclipsBR"
+CREDIT_Y = H - 190      # @ do streamer (Art. III): legível, mas discreto
+CREDIT_SIZE = 40
+WATERMARK_Y = H - 138   # marca d'água do canal do operador, logo abaixo do crédito
+WATERMARK_SIZE = 34
+
+
+def watermark_text() -> str:
+    """Marca d'água do canal do operador. `MARCA_DAGUA` no .env troca; vazio desliga."""
+    return os.environ.get("MARCA_DAGUA", DEFAULT_WATERMARK).strip()
+
+
 def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str | None,
-                 cam: Box | None = None, src_w: int = 1280, src_h: int = 720, avoid: Box | None = None) -> str:
+                 cam: Box | None = None, src_w: int = 1280, src_h: int = 720, avoid: Box | None = None,
+                 watermark_file: str | None = None) -> str:
     fontopt = f":fontfile='{_ff_escape(font)}'" if font else ""
-    credit_y = H - 170  # @ do canal embaixo, discreto (como no estilo de referência)
+    credit_y = CREDIT_Y
     if layout == "stack" and cam is not None:
         th = top_height(cam)
         bh = H - th
@@ -289,9 +302,13 @@ def build_filter(layout: str, credit_file: str, font: str | None, ass_file: str 
                  f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma=28,"
                  f"eq=brightness=-0.12[bg];"
                  f"[b]scale={W}:-2[fg];[bg][fg]overlay=0:{VIDEO_Y}[v0]")
-    chain += (f";[v0]drawtext=textfile='{credit_file}'{fontopt}:fontsize=52:fontcolor=white@0.85:"
+    chain += (f";[v0]drawtext=textfile='{credit_file}'{fontopt}:fontsize={CREDIT_SIZE}:fontcolor=white@0.9:"
               f"borderw=3:bordercolor=black@0.6:shadowx=2:shadowy=2:shadowcolor=black@0.5:"
-              f"x=(w-tw)/2:y={credit_y}[v1]")
+              f"x=(w-tw)/2:y={credit_y}")
+    if watermark_file:
+        chain += (f",drawtext=textfile='{watermark_file}'{fontopt}:fontsize={WATERMARK_SIZE}:"
+                  f"fontcolor=white@0.35:borderw=1:bordercolor=black@0.2:x=(w-tw)/2:y={WATERMARK_Y}")
+    chain += "[v1]"
     if ass_file:
         fontsdir = f":fontsdir='{_ff_escape(str(Path(font).parent))}'" if font else ""
         chain += f";[v1]subtitles='{ass_file}'{fontsdir}[v]"
@@ -315,7 +332,7 @@ def _probe_size(src: Path) -> tuple[int, int]:
 
 
 def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] | None = None,
-                    layout: str = "auto", fps: int = 30) -> Path:
+                    layout: str = "auto", fps: int = 30, watermark: str | None = None) -> Path:
     """Gera o vertical. Lança RenderError se faltar crédito ou se o ffmpeg falhar."""
     if not credit or len(credit.strip()) < 3:
         raise RenderError("crédito ao streamer é obrigatório (constituição, Art. III)")
@@ -323,6 +340,12 @@ def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] |
     workdir.mkdir(parents=True, exist_ok=True)
     credit_file = out.with_suffix(".credito.txt")
     credit_file.write_text(credit.strip().upper(), encoding="utf-8")
+    mark = watermark_text() if watermark is None else watermark.strip()
+    mark_name = None
+    if mark:
+        mark_file = out.with_suffix(".marca.txt")
+        mark_file.write_text(mark, encoding="utf-8")
+        mark_name = mark_file.name
     cam = area = None
     if layout in ("auto", "stack"):
         found, cam, area = choose_layout_full(src)
@@ -332,7 +355,7 @@ def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] |
     if captions:
         margin = {"stack": H - TOP_H + 14, "center": 520}.get(layout)
         ass_name = write_ass(captions, out.with_suffix(".ass"), margin_v=margin).name
-    vf = build_filter(layout, credit_file.name, find_font(), ass_name, cam, src_w, src_h, area)
+    vf = build_filter(layout, credit_file.name, find_font(), ass_name, cam, src_w, src_h, area, mark_name)
     cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src.resolve()),
            "-filter_complex", vf, "-map", "[v]", "-map", "0:a:0?", "-r", str(fps),
            *video_encoder(), "-pix_fmt", "yuv420p",

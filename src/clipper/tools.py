@@ -48,10 +48,18 @@ class MachineProfile:
 
 
 def machine_profile() -> MachineProfile:
-    """Notebook i7-7500U (4 threads) → 2 lives; Xeon X99 (20 threads) → 6 lives."""
+    """Notebook i7-7500U (4 threads) → 2 lives, legenda `small`; Xeon X99 (20 threads) → 6 lives, `medium`.
+
+    `WHISPER_MODELO` no .env (tiny/base/small/medium/large-v3) troca o modelo da legenda.
+    """
     threads = os.cpu_count() or 4
+    forced = os.environ.get("WHISPER_MODELO", "").strip()
     if threads <= 4:
-        return MachineProfile(threads, 2, "base", 1)
-    if threads <= 8:
-        return MachineProfile(threads, 3, "small", 1)
-    return MachineProfile(threads, min(8, threads // 3), "small", 2)
+        prof = MachineProfile(threads, 2, "small", 1)
+    elif threads <= 8:
+        prof = MachineProfile(threads, 3, "small", 1)
+    else:
+        prof = MachineProfile(threads, min(8, threads // 3), "medium", 2)
+    if forced:
+        prof = MachineProfile(prof.threads, prof.max_lives, forced, prof.render_workers)
+    return prof

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -16,11 +17,15 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from clipper.postprocess.job import read_meta, write_meta
+from clipper.postprocess.job import apply_caption_edits, read_meta, write_meta
 
 
 class Approve(BaseModel):
     titulo: str
+
+
+class CaptionEdit(BaseModel):
+    linhas: list[str]
 
 
 def _safe(name: str) -> str:
@@ -110,6 +115,22 @@ def create_app(data_dir: Path) -> FastAPI:
         (dest / f"{base}.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"ok": True, "arquivo": str(video)}
 
+    @app.post("/api/clips/{clip_id:path}/legenda", status_code=202)
+    def edit_captions(clip_id: str, body: CaptionEdit) -> dict:
+        """Corrige o texto da legenda e refaz o vertical em segundo plano."""
+        mp4 = find(clip_id)
+        m = read_meta(mp4)
+        if m.get("decisao"):
+            raise HTTPException(409, f"já {m['decisao']}")
+        if m.get("estado") != "pronto":
+            raise HTTPException(409, "espere o vertical atual terminar")
+        linhas = [ln.strip()[:120] for ln in body.linhas if ln.strip()][:200]
+        m["estado"] = "renderizando"
+        write_meta(mp4, m)
+        threading.Thread(target=apply_caption_edits, args=(mp4, linhas), daemon=True,
+                         name="legenda-editada").start()
+        return {"ok": True, "linhas": len(linhas)}
+
     @app.post("/api/clips/{clip_id:path}/descartar")
     def reject(clip_id: str) -> dict:
         mp4 = find(clip_id)
@@ -144,6 +165,10 @@ PAGE = """<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
   padding:6px;margin:4px 0}
  .btns{display:flex;gap:8px;margin-top:8px} button{flex:1;padding:10px;border:0;border-radius:8px;font-weight:700;
   cursor:pointer} .ok{background:#2e7d32;color:#fff}.no{background:#6b2222;color:#fff}
+ textarea{width:100%;box-sizing:border-box;background:#111;color:#ffe600;border:1px solid #444;border-radius:6px;
+  padding:6px;font:600 13px/1.5 system-ui;text-transform:uppercase;min-height:140px}
+ details{margin:6px 0;font-size:13px} summary{cursor:pointer;color:#9bb8ff}
+ .sec{background:#2a3550;color:#fff;margin-top:6px;width:100%}
  .wait{color:#e0b84f}.err{color:#ff7b7b} .empty{padding:40px;color:#888}
 </style></head><body>
 <header><b>Aprovar clipes</b><span id="count"></span>
@@ -155,8 +180,9 @@ const fmt=ms=>new Date(ms).toLocaleTimeString('pt-BR');
 async function load(){
   const r=await fetch('/api/clips'); const novos=await r.json();
   const sig=l=>l.map(c=>c.id+':'+c.estado).join();
-  const mudou=sig(clips)!==sig(novos); clips=novos;
-  if(mudou) render();  /* só redesenha quando algo mudou: não reinicia o vídeo que você está vendo */
+  const editando=['TEXTAREA','INPUT','SELECT'].includes(document.activeElement?.tagName);
+  /* só redesenha quando algo mudou e você não está digitando: não reinicia o vídeo nem apaga a edição */
+  if(sig(clips)!==sig(novos)&&!editando){clips=novos; render()}
   document.getElementById('count').textContent=clips.length+' pendente(s)';
 }
 function render(){
@@ -177,9 +203,21 @@ function render(){
         '<br><span class="wait">gerando vertical e legenda…</span>')}
       ${c.aviso_legenda?`<br><span class="wait">${c.aviso_legenda}</span>`:''}</div>
       ${pronto?`<select onchange="this.nextElementSibling.value=this.value">${titulos}</select>
-      <input value="${(c.titulos||[''])[0].replace(/"/g,'&quot;')}">`:''}
+      <input value="${(c.titulos||[''])[0].replace(/"/g,'&quot;')}">
+      <details><summary>Corrigir legenda${c.legenda_editada?' (já corrigida)':''}</summary>
+      <div class="meta">Uma frase por linha, na ordem em que aparecem. Mantendo o mesmo número de linhas,
+      cada uma fica no tempo original.</div>
+      <textarea id="leg${i}">${(c.legenda_blocos||[]).map(b=>b[2]).join('\n').replace(/</g,'&lt;')}</textarea>
+      <button class="sec" onclick="fixCaptions(${i})">Refazer vídeo com esta legenda</button></details>`:''}
       <div class="btns"><button class="ok" ${pronto?'':'disabled'} onclick="decide(${i},'aprovar')">Aprovar (A)</button>
       <button class="no" onclick="decide(${i},'descartar')">Descartar (D)</button></div></div>`}).join('');
+}
+async function fixCaptions(i){
+  const c=clips[i]; const t=document.getElementById('leg'+i); if(!c||!t) return;
+  const r=await fetch(`/api/clips/${encodeURI(c.id)}/legenda`,{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({linhas:t.value.split('\n')})});
+  if(!r.ok){alert((await r.json()).detail);return}
+  c.estado='renderizando'; render();
 }
 async function decide(i,acao){
   const c=clips[i]; if(!c) return;
@@ -191,7 +229,7 @@ async function decide(i,acao){
   clips.splice(i,1); sel=Math.min(sel,clips.length-1); render();
 }
 document.addEventListener('keydown',e=>{
-  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
   if(e.key==='j'){sel=Math.min(sel+1,clips.length-1);render();document.getElementById('c'+sel)?.scrollIntoView({block:'center'})}
   if(e.key==='k'){sel=Math.max(sel-1,0);render();document.getElementById('c'+sel)?.scrollIntoView({block:'center'})}
   if(e.key==='a') decide(sel,'aprovar'); if(e.key==='d') decide(sel,'descartar');
