@@ -43,6 +43,8 @@ def write_meta(clip: Path, meta: dict) -> None:
 def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper_model: str = "base",
                  language: str | None = "pt", layout: str = "auto") -> dict:
     meta = read_meta(clip)
+    for k in ("decisao", "titulo", "aprovado_em", "decidido_ms", "erro", "aviso_legenda"):
+        meta.pop(k, None)  # vertical refeito volta para a fila de aprovação
     meta.update({"streamer": label, "plataforma": platform, "origem": source_url, "estado": "renderizando"})
     write_meta(clip, meta)
     t0 = time.time()
