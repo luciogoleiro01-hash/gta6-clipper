@@ -1,0 +1,58 @@
+# Lista de vigia — streamers que queremos acompanhar no lançamento de GTA VI.
+# Canais conferidos em 17/11/2026 direto nas plataformas (YouTube: ID oficial do canal).
+#
+# youtube: IDs de canal (UC...). Use o ID, não o @handle: não gasta cota para resolver.
+# twitch / kick: login do canal (o que vem depois de twitch.tv/ ou kick.com/).
+# permissao_clipar: sim | nao | verificar  (ver docs/compliance.md; a vigia só monitora, não clipa)
+#
+# Cota do YouTube: cada canal custa ~1 unidade por verificação. Com 10 canais a cada 5 min,
+# ~3.200 unidades/dia (a cota grátis é 10.000/dia).
+
+streamers:
+  - nome: Alanzoka
+    youtube: [UCIwspRtKNszHhIhl36gREjQ]          # @alanzoka
+    twitch: [alanzoka]
+    permissao_clipar: nao
+    nota: "Descrição do canal no YouTube (17/11/2026): não autoriza uso dos vídeos ou das lives em outros canais. Começa 18/11 08h (horário da Nova Zelândia)."
+
+  - nome: Skorpion Gamer
+    youtube: [UCHDV3JN5aqxAy9hwTTVHJow]          # @SkorpionOFICIAL
+    permissao_clipar: verificar
+    nota: "Convidado da Rockstar/YouTube em Miami (16–22/11). Na programação da live global do YouTube."
+
+  - nome: funBABE
+    youtube: [UCdjS4bDGEnJoFzUUQ4vbXeA]          # @funBABE
+    permissao_clipar: verificar
+    nota: "Representa o Brasil nos eventos oficiais de lançamento nos EUA."
+
+  - nome: Samira Close
+    youtube: [UCnkhaZ34q4Dw9pgrpBkTcHg]          # @SamiraClose
+    twitch: [samiraclose]
+    kick: [samiraclose]                            # conta verificada na Kick
+    permissao_clipar: verificar
+    nota: "Confirmada na live de 24 h do YouTube (19/11)."
+
+  - nome: GamerCosta
+    youtube: [UCvp2rct896qzl9qaG20mjNg]          # @GamerCosta
+    permissao_clipar: verificar
+    nota: "Confirmado na live de 24 h do YouTube (19/11)."
+
+  - nome: Davy Jones
+    youtube:
+      - UCrKXYE-Y4saxVFPI7Fuuzyw                  # @DavaJonas (canal secundário, 3,1 mi)
+      - UCJAbkIY17zAmCTNQHH0bQoQ                  # @Gameplayrj (8,6 mi)
+      - UCK4vuzS4fX8qxWi5Ik7XQYA                  # @DavyJonesGTA6
+    twitch: [davyjones, davyjonesbr]               # um dos dois deve não existir; a vigia avisa
+    kick: [davyjones]                              # conta verificada na Kick
+    permissao_clipar: verificar
+    nota: "Começa 18/11 08h (horário da Nova Zelândia)."
+
+  - nome: SanInPlay
+    youtube: [UCiQotbmKsXF1n3xp3MYvoiw]          # @SanInPlay
+    permissao_clipar: verificar
+    nota: "Começa 18/11 08h (horário da Nova Zelândia)."
+
+  - nome: Cross
+    youtube: [UCu1JULG6VBu7gUhJRWW6ncQ]          # @ProgramadoCross
+    permissao_clipar: verificar
+    nota: "Começa 18/11 08h (horário da Nova Zelândia)."

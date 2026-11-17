@@ -51,6 +51,19 @@ Cada item segue o formato **Decisão · Motivo · Alternativas consideradas · R
 
 **Alternativas:** APIs de terceiros que raspam a Kick (violam Art. IV.1); scraping de páginas de diretório.
 
+## R3c — Lista de vigia (US1c)
+
+**Decisão:**
+- **Twitch:** `GET /helix/users?login=…` (existe?) + `GET /helix/streams?user_login=…` (ao vivo, jogo, espectadores). 2 chamadas por lote de 100.
+- **Kick:** `GET /public/v1/channels?slug=…` (lote de até 50): `stream.is_live`, `stream.viewer_count`, `category.name`.
+- **YouTube:** para cada canal, `playlistItems.list` da playlist de uploads (`UU` + ID sem o `UC`), 1 unidade; depois `videos.list` em lote (1 unidade por 50 vídeos) para ler `liveBroadcastContent` (`live`/`upcoming`) e `liveStreamingDetails`. Lives em andamento e agendadas aparecem nessa playlist.
+
+**Por que não `search.list?channelId=…&eventType=live`:** custaria 100 unidades por canal por verificação (10 canais a cada 5 min ≈ 288.000/dia).
+
+**Orçamento de cota (padrão):** vigia com 10 canais a cada 5 min ≈ 11 × 288 ≈ 3.200 unidades/dia. A busca geral (mundo + Brasil, 202 unidades) tem o intervalo calculado para caber no restante com 5% de folga (≈ 46 min). Twitch e Kick continuam a cada 60 s.
+
+**Risco:** agendamentos antigos esquecidos ("live eterna") são ignorados se a data marcada passou há mais de 6 h.
+
 ## R4 — Ingestão de vídeo e buffer em anel
 
 **Decisão:** `streamlink` (Twitch) / `yt-dlp` (YouTube) entregando o stream em `stdout` → `ffmpeg -c copy -f segment -segment_time 2 -segment_format mpegts` gravando segmentos de 2 s numerados em `buffer/<stream_id>/`. Um podador remove segmentos mais antigos que `buffer_minutes`.

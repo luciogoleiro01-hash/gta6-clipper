@@ -5,7 +5,7 @@ Toda saída de máquina usa `--json`. Códigos de saída: `0` ok · `1` erro de 
 | Comando | Descrição | Saída `--json` |
 |---|---|---|
 | `clipper doctor` | Verifica binários, versões, GPU, credenciais, cota, disco | `{"checks":[{"name":"ffmpeg","ok":true,"detail":"6.1"}...]}` |
-| `clipper top [-n 20] [-p twitch -p youtube -p kick] [-l pt] [--min-viewers N] [--brasil N] [--mistas] [--watch S] [--youtube-every 900] [--history PATH] [--json]` | Ranking das lives de GTA VI por espectadores nas 3 plataformas (US1b). Plataforma com erro vira aviso; sai `3` só se **todas** estiverem sem credencial | `{"at_ms":…, "streams":[{platform, login, display_name, title, viewers, url, language, started_at_ms…}], "errors":{"youtube":"…"}, "brasil":[…]}` |
+| `clipper top [-n 20] [-p twitch -p youtube -p kick] [-l pt] [--min-viewers N] [--brasil N] [--vigia config/vigia.yaml] [--vigia-youtube-every 300] [--mistas] [--watch S] [--youtube-every 900] [--history PATH] [--json]` | Ranking das lives de GTA VI por espectadores nas 3 plataformas (US1b). Plataforma com erro vira aviso; sai `3` só se **todas** estiverem sem credencial | `{"at_ms":…, "streams":[{platform, login, display_name, title, viewers, url, language, started_at_ms…}], "errors":{"youtube":"…"}, "brasil":[…], "vigia":[{nome, permissao_clipar, canais:[{platform, channel, state, is_gta6, viewers, url, scheduled_ms…}]}], "alertas":["…"]}` |
 | `clipper run [--config PATH] [--no-web]` | Sobe o pipeline completo (e a UI, salvo `--no-web`) | logs JSON em stdout |
 | `clipper review [--host 127.0.0.1] [--port 8787]` | Sobe só a UI de revisão (contra o mesmo banco) | — |
 | `clipper status` | Resumo do estado | `{"streams":[...],"queue":{"pending":n},"disk":{...}}` |

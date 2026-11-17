@@ -99,6 +99,71 @@ def _print_table(result, started: float, brasil: list | None = None) -> None:  #
         typer.echo(f"AVISO {p}: {err}", err=True)
 
 
+
+YOUTUBE_DAILY_QUOTA = 10_000
+YOUTUBE_QUOTA_SAFETY = 0.95
+
+
+def _auto_search_every(n_searches: int, watch_units: int, watch_every: int) -> int:
+    """Intervalo das buscas do YouTube para caber na cota diária junto com a vigia (research R3b).
+
+    Cada busca custa ~101 unidades; a vigia custa `watch_units` a cada `watch_every` segundos.
+    """
+    budget = YOUTUBE_DAILY_QUOTA * YOUTUBE_QUOTA_SAFETY
+    if watch_units:
+        budget -= watch_units * 86_400 / max(watch_every, 60)
+    per_round = 101 * max(n_searches, 1)
+    if budget <= per_round:
+        return 86_400
+    return max(900, int(86_400 * per_round / budget) + 1)
+
+
+_STATE_RANK = {"live": 3, "scheduled": 2, "offline": 1, "error": 0, "not_found": 0}
+
+
+def _fmt_status(st) -> str:  # type: ignore[no-untyped-def]
+    from datetime import datetime
+
+    if st.state == "live" and st.is_gta6:
+        return f"AO VIVO EM GTA VI · {_fmt_viewers(st.viewers)}"
+    if st.state == "live":
+        return f"ao vivo ({st.category or 'outro conteúdo'}) · {_fmt_viewers(st.viewers)}"
+    if st.state == "scheduled":
+        when = datetime.fromtimestamp(st.scheduled_ms / 1000).strftime("%d/%m %H:%M") if st.scheduled_ms else "?"
+        return f"AGENDADA {when}" + (" (GTA VI)" if st.is_gta6 else "")
+    return {"offline": "offline", "not_found": "não encontrado", "error": "erro"}.get(st.state, st.state)
+
+
+def _print_watchlist(wl, statuses, alerts) -> None:  # type: ignore[no-untyped-def]
+    from clipper.discovery.watchlist import PLATFORM_LABEL
+
+    typer.echo(f"\n=== VIGIA: {len(wl.entries)} streamers ===")
+    for e in wl.entries:
+        parts, links, missing = [], [], []
+        for platform in ("youtube", "twitch", "kick"):
+            chans = [c for p, c in e.channels() if p == platform]
+            sts = [statuses[(platform, c)] for c in chans if (platform, c) in statuses]
+            if not chans:
+                continue
+            if not sts:
+                parts.append(f"{PLATFORM_LABEL[platform]}: aguardando")
+                continue
+            missing += [f"{PLATFORM_LABEL[platform]} {x.channel}" for x in sts if x.state == "not_found"]
+            found = [x for x in sts if x.state != "not_found"] or sts
+            best = max(found, key=lambda x: (_STATE_RANK.get(x.state, 0), x.is_gta6, x.viewers))
+            parts.append(f"{PLATFORM_LABEL[platform]}: {_fmt_status(best)}")
+            if best.state in ("live", "scheduled") and best.url:
+                links.append(best.url)
+        flag = " [NÃO CLIPAR]" if e.permissao_clipar == "nao" else ""
+        typer.echo(f"  {e.nome + flag:<28} " + " | ".join(parts))
+        for url in links:
+            typer.echo(f"  {'':<28} {url}")
+        if missing:
+            typer.echo(f"  {'':<28} (não encontrado: {', '.join(missing)})")
+    for a in alerts:
+        typer.echo("\a" + a)
+
+
 @app.command()
 def top(
     limit: int = typer.Option(20, "--limit", "-n", help="Quantidade de lives no ranking"),
@@ -112,10 +177,14 @@ def top(
     brasil: int = typer.Option(0, "--brasil", "-b",
                                help="Mostrar também o top N de lives em português (0 = desliga)"),
     youtube_every: int = typer.Option(0, "--youtube-every",
-                                      help="No --watch, consultar o YouTube no máximo a cada N s. "
-                                           "0 = automático: 900 s, ou 1800 s com --brasil (2 buscas)"),
+                                      help="No --watch, consultar a busca do YouTube no máximo a cada N s. "
+                                           "0 = automático, calculado para caber na cota diária com a vigia"),
     history: str = typer.Option("data/rankings.jsonl", "--history",
                                 help="Arquivo JSONL onde cada rodada é salva ('' desliga)"),
+    vigia: str = typer.Option("", "--vigia",
+                              help="Arquivo da lista de vigia (ex.: config/vigia.yaml); '' desliga"),
+    vigia_every: int = typer.Option(300, "--vigia-youtube-every",
+                                    help="No --watch, checar os canais do YouTube da vigia a cada N s"),
     mixed: bool = typer.Option(False, "--mistas",
                                help="YouTube: manter títulos que também citam GTA 5/Online/San Andreas"),
     as_json: bool = typer.Option(False, "--json"),
@@ -141,31 +210,50 @@ def top(
         typer.echo(f"Plataforma desconhecida: {', '.join(sorted(unknown))}", err=True)
         raise typer.Exit(1)
 
+    from clipper.discovery.watchlist import Watchlist, check_all, load_watchlist
+
+    wl = Watchlist(load_watchlist(vigia)) if vigia else None
+    yt_watch_units = (len({c for e in wl.entries for c in e.youtube}) + 1) if wl else 0
+
     async def main() -> None:
         async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "gta6-clipper/0.1"}) as c:
             sources = []
+            tw = kk = None
             if "twitch" in wanted:
-                sources.append(TwitchDiscovery(c, os.getenv("TWITCH_CLIENT_ID", ""),
-                                               os.getenv("TWITCH_CLIENT_SECRET", ""), game_name=game,
-                                               game_id=os.getenv("TWITCH_GAME_ID") or None))
+                tw = TwitchDiscovery(c, os.getenv("TWITCH_CLIENT_ID", ""), os.getenv("TWITCH_CLIENT_SECRET", ""),
+                                     game_name=game, game_id=os.getenv("TWITCH_GAME_ID") or None)
+                sources.append(tw)
             if "kick" in wanted:
                 kid = os.getenv("KICK_CATEGORY_ID")
-                sources.append(KickDiscovery(c, os.getenv("KICK_CLIENT_ID", ""),
-                                             os.getenv("KICK_CLIENT_SECRET", ""), category_name=game,
-                                             category_id=int(kid) if kid else None))
+                kk = KickDiscovery(c, os.getenv("KICK_CLIENT_ID", ""), os.getenv("KICK_CLIENT_SECRET", ""),
+                                   category_name=game, category_id=int(kid) if kid else None)
+                sources.append(kk)
             if "youtube" in wanted:
                 key = os.getenv("YOUTUBE_API_KEY", "")
                 yts = [YouTubeDiscovery(c, key, query=query, strict=not mixed)]
                 if brasil:
                     yts.append(YouTubeDiscovery(c, key, query=query, strict=not mixed, name="youtube-br",
                                                 region_code="BR", relevance_language="pt"))
-                every = youtube_every or (1800 if brasil else 900)
+                every = youtube_every or _auto_search_every(len(yts), yt_watch_units, vigia_every)
                 sources.extend(_Cached(y, every) if watch else y for y in yts)
+            yt_watch = YouTubeDiscovery(c, os.getenv("YOUTUBE_API_KEY", "")) if "youtube" in wanted else None
+            yt_watch_at = 0.0
+            last_status: dict = {}
             hist = Path(history) if history else None
             if hist:
                 hist.parent.mkdir(parents=True, exist_ok=True)
             while True:
                 started = time.monotonic()
+                statuses, watch_errors, alerts = {}, {}, []
+                if wl:
+                    use_yt = yt_watch is not None and (not watch or time.monotonic() - yt_watch_at >= vigia_every
+                                                       or yt_watch_at == 0.0)
+                    statuses, watch_errors = await check_all(wl.entries, twitch=tw, kick=kk,
+                                                             youtube=yt_watch if use_yt else None)
+                    if use_yt:
+                        yt_watch_at = time.monotonic()
+                    alerts = wl.update(statuses)
+                    last_status.update(statuses)
                 result = await rank(sources, limit=limit, min_viewers=min_viewers,
                                     languages={x.lower() for x in lang} or None,
                                     per_source_limit=100 if brasil else None)
@@ -177,14 +265,23 @@ def top(
                 }
                 if top_br is not None:
                     payload["brasil"] = [s.to_dict() for s in top_br]
+                if wl:
+                    payload["vigia"] = [
+                        {"nome": e.nome, "permissao_clipar": e.permissao_clipar,
+                         "canais": [last_status[k].to_dict() for k in e.channels() if k in last_status]}
+                        for e in wl.entries]
+                    payload["alertas"] = alerts
+                    result.errors.update(watch_errors)
                 if hist:
                     with hist.open("a", encoding="utf-8") as f:
                         f.write(json.dumps(payload, ensure_ascii=False) + "\n")
                 if as_json:
                     typer.echo(json.dumps(payload, ensure_ascii=False))
                 else:
+                    if wl:
+                        _print_watchlist(wl, last_status, alerts)
                     _print_table(result, started, top_br)
-                if len(result.errors) == len(sources) and all(
+                if not result.per_platform and result.errors and all(
                         "ausente" in e for e in result.errors.values()):
                     raise typer.Exit(3)
                 if not watch:

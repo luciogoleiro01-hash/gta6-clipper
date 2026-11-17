@@ -50,6 +50,14 @@ def iso_to_ms(value: str | None) -> int | None:
         return None
 
 
+def is_gta6_category(name: str | None) -> bool:
+    """Categoria da Twitch/Kick é GTA VI? Aceita sufixos como 'Grand Theft Auto VI (GTA)'."""
+    if not name:
+        return False
+    base = re.sub(r"\s*\([^)]*\)\s*$", "", name).casefold().strip()
+    return base in {"grand theft auto vi", "grand theft auto 6", "gta vi", "gta 6"}
+
+
 _NO_LANG = {"zxx", "und", "mul", ""}
 _LANG_NAMES = {"portuguese": "pt", "português": "pt", "english": "en", "spanish": "es", "español": "es"}
 

@@ -6,7 +6,8 @@ import time
 
 import httpx
 
-from .models import LiveStream, MissingCredentials, PlatformError, iso_to_ms
+from .models import LiveStream, MissingCredentials, PlatformError, is_gta6_category, iso_to_ms
+from .watchlist import ChannelStatus
 
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 HELIX = "https://api.twitch.tv/helix"
@@ -90,3 +91,29 @@ class TwitchDiscovery:
             if not cursor or not body.get("data"):
                 break
         return out[:limit]
+
+    async def channel_status(self, logins: list[str]) -> dict[str, ChannelStatus]:
+        """Estado de canais específicos (US1c). 2 chamadas por lote de 100 logins."""
+        out: dict[str, ChannelStatus] = {}
+        logins = list(dict.fromkeys(x.lower() for x in logins))
+        for i in range(0, len(logins), 100):
+            batch = logins[i:i + 100]
+            users = (await self._get("/users", {"login": batch})).get("data", [])
+            exists = {u["login"].lower() for u in users}
+            streams = (await self._get("/streams", {"user_login": sorted(exists), "first": 100})).get("data", []) \
+                if exists else []
+            live = {s["user_login"].lower(): s for s in streams}
+            for login in batch:
+                url = f"https://www.twitch.tv/{login}"
+                if login not in exists:
+                    out[login] = ChannelStatus("twitch", login, "not_found", url=url)
+                elif login in live:
+                    s = live[login]
+                    out[login] = ChannelStatus(
+                        "twitch", login, "live", is_gta6=is_gta6_category(s.get("game_name")),
+                        viewers=int(s.get("viewer_count", 0)), title=s.get("title", ""),
+                        category=s.get("game_name") or None, url=url,
+                        started_at_ms=iso_to_ms(s.get("started_at")))
+                else:
+                    out[login] = ChannelStatus("twitch", login, "offline", url=url)
+        return out

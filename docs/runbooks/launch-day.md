@@ -2,7 +2,13 @@
 
 Horários em BRT (UTC−3). Ajuste conforme o horário de liberação do jogo que a Rockstar anunciar para cada região.
 
-## Ensaio (18/11, 20:00–22:00)
+## ATENÇÃO: início antecipado em 18/11 às 08:00 BRT
+
+Vários streamers brasileiros (Alanzoka, Davy Jones, SanInPlay, Cross) anunciaram que vão começar às **08:00 de 18/11** usando o horário da Nova Zelândia (o jogo libera à meia-noite local lá). Deixar `ranking-ao-vivo.bat` rodando a partir das 07:30 de 18/11; a VIGIA mostra lives agendadas e apita quando cada um entra em GTA VI.
+
+Alanzoka declara no canal do YouTube que **não autoriza** o uso das lives em outros canais: monitorar, não clipar.
+
+## Ensaio (17/11, noite)
 
 1. `git pull && uv sync && uv run clipper doctor`
 2. `uv lock --upgrade-package streamlink --upgrade-package yt-dlp && uv sync` (as duas mudam com frequência; testar depois de atualizar)

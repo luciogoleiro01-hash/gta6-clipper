@@ -54,6 +54,19 @@ Como operador, quero ver a qualquer momento quais são as lives de GTA VI com ma
 5. Modo contínuo: repetir a cada N segundos e salvar cada rodada (histórico para ver quem está subindo).
 6. O ranking só **sugere** canais; gravar um canal continua exigindo que ele esteja na allowlist (US1.4, Art. III).
 
+### US1c — Lista de vigia de streamers (P1, prazo 18/11 08:00)
+
+Como operador, quero acompanhar uma lista fixa de streamers grandes e ser avisado no instante em que cada um entra ao vivo em GTA VI, porque os primeiros clipes de cada um são os que mais performam. Vários streamers brasileiros vão começar em 18/11 às 08:00 (BRT) usando o horário da Nova Zelândia.
+
+**Critérios de aceite**
+1. A lista vive num arquivo editável (`config/vigia.yaml`) com, por streamer: nome, canais no YouTube (ID), Twitch e Kick (login), permissão para clipar (`sim`/`nao`/`verificar`) e uma nota.
+2. A cada rodada, cada streamer aparece com o estado em cada plataforma: **ao vivo em GTA VI**, **ao vivo em outro jogo** (com o nome do jogo quando a plataforma informa), **agendada** (YouTube, com data e hora) ou **offline**; e o número de espectadores quando ao vivo.
+3. Canal que não existe aparece como **não encontrado**, sem derrubar a vigia.
+4. Quando um streamer **passa** a estar ao vivo em GTA VI, o sistema emite um alerta visível e sonoro uma única vez por transição.
+5. Streamer com `permissao_clipar: nao` aparece marcado como **não clipar**.
+6. Twitch e Kick: o estado "GTA VI" vem da categoria escolhida pelo streamer. YouTube: vem do título (GTA 6/VI fora de hashtags; a regra de "outro GTA" não se aplica aqui).
+7. A vigia do YouTube usa no máximo ~3.500 unidades de cota por dia na configuração padrão.
+
 ### US2 — Detectar momentos marcantes (P1)
 
 Como operador, quero que o sistema identifique sozinho os trechos com maior chance de viralizar, para que eu só olhe o que importa.

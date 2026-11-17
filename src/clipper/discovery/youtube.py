@@ -5,11 +5,14 @@ Custo por chamada de `top()`: ~101 unidades de cota (search.list 100 + videos.li
 
 from __future__ import annotations
 
+import asyncio
 import re
+import time
 
 import httpx
 
 from .models import LiveStream, MissingCredentials, PlatformError, guess_lang_from_title, iso_to_ms, short_lang
+from .watchlist import ChannelStatus
 
 API = "https://www.googleapis.com/youtube/v3"
 QUOTA_COST_PER_CALL = 101
@@ -113,3 +116,70 @@ class YouTubeDiscovery:
             ))
         out.sort(key=lambda s: s.viewers, reverse=True)
         return out[:limit]
+
+    async def _uploads(self, channel_id: str) -> list[str] | None:
+        """Últimos vídeos do canal pela playlist de uploads (UU...). 1 unidade. None = canal não existe."""
+        r = await self._c.get(f"{API}/playlistItems", params={
+            "part": "contentDetails", "playlistId": "UU" + channel_id[2:], "maxResults": 5, "key": self._key})
+        self.quota_used += 1
+        if r.status_code == 404:
+            return None
+        if r.status_code == 403 and "quota" in r.text.lower():
+            raise PlatformError("YouTube: cota diária da API esgotada (zera à meia-noite, horário do Pacífico)")
+        if r.status_code != 200:
+            raise PlatformError(f"YouTube: playlistItems respondeu {r.status_code}")
+        return [it["contentDetails"]["videoId"] for it in r.json().get("items", [])]
+
+    async def channel_status(self, channel_ids: list[str]) -> dict[str, ChannelStatus]:
+        """Estado de canais específicos (US1c): ao vivo, agendada, offline ou não encontrado.
+
+        Lives em andamento e agendadas aparecem na playlist de uploads do canal. Custo: 1 unidade por canal
+        + 1 por lote de 50 vídeos (contra 100 por canal se usássemos search.list).
+        """
+        if not self._key:
+            raise MissingCredentials("YOUTUBE_API_KEY ausente")
+        ids = list(dict.fromkeys(channel_ids))
+        uploads = await asyncio.gather(*(self._uploads(c) for c in ids))
+        all_videos = [v for vs in uploads if vs for v in vs]
+        details: dict[str, dict] = {}
+        for i in range(0, len(all_videos), 50):
+            body = await self._get("/videos", {"part": "snippet,liveStreamingDetails",
+                                               "id": ",".join(all_videos[i:i + 50])})
+            self.quota_used += 1
+            details.update({v["id"]: v for v in body.get("items", [])})
+        now_ms = int(time.time() * 1000)
+        out: dict[str, ChannelStatus] = {}
+        for cid, vids in zip(ids, uploads, strict=True):
+            chan_url = f"https://www.youtube.com/channel/{cid}"
+            if vids is None:
+                out[cid] = ChannelStatus("youtube", cid, "not_found", url=chan_url)
+                continue
+            live, sched = None, None
+            for v in (details.get(x) for x in vids):
+                if not v:
+                    continue
+                kind = v.get("snippet", {}).get("liveBroadcastContent")
+                lsd = v.get("liveStreamingDetails") or {}
+                if kind == "live" and live is None:
+                    live = v
+                elif kind == "upcoming":
+                    when = iso_to_ms(lsd.get("scheduledStartTime"))
+                    # agendamentos "eternos" esquecidos no passado não contam
+                    if when and when > now_ms - 6 * 3600 * 1000 and (sched is None or when < sched[1]):
+                        sched = (v, when)
+            if live:
+                sn, lsd = live["snippet"], live.get("liveStreamingDetails") or {}
+                out[cid] = ChannelStatus(
+                    "youtube", cid, "live", is_gta6=is_gta6_title(sn.get("title", ""), strict=False),
+                    viewers=int(lsd.get("concurrentViewers") or 0), title=sn.get("title", ""),
+                    url=f"https://www.youtube.com/watch?v={live['id']}",
+                    started_at_ms=iso_to_ms(lsd.get("actualStartTime")))
+            elif sched:
+                v, when = sched
+                out[cid] = ChannelStatus(
+                    "youtube", cid, "scheduled", is_gta6=is_gta6_title(v["snippet"].get("title", ""), strict=False),
+                    title=v["snippet"].get("title", ""), url=f"https://www.youtube.com/watch?v={v['id']}",
+                    scheduled_ms=when)
+            else:
+                out[cid] = ChannelStatus("youtube", cid, "offline", url=chan_url)
+        return out

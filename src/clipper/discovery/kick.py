@@ -10,7 +10,16 @@ import time
 
 import httpx
 
-from .models import LiveStream, MissingCredentials, PlatformError, guess_lang_from_title, iso_to_ms, short_lang
+from .models import (
+    LiveStream,
+    MissingCredentials,
+    PlatformError,
+    guess_lang_from_title,
+    is_gta6_category,
+    iso_to_ms,
+    short_lang,
+)
+from .watchlist import ChannelStatus
 
 
 def _norm(name: str) -> str:
@@ -101,3 +110,28 @@ class KickDiscovery:
             ))
         out.sort(key=lambda s: s.viewers, reverse=True)
         return out[:limit]
+
+    async def channel_status(self, slugs: list[str]) -> dict[str, ChannelStatus]:
+        """Estado de canais específicos (US1c). 1 chamada por lote de 50 slugs."""
+        out: dict[str, ChannelStatus] = {}
+        slugs = list(dict.fromkeys(x.lower() for x in slugs))
+        for i in range(0, len(slugs), 50):
+            batch = slugs[i:i + 50]
+            data = (await self._get("/channels", {"slug": batch})).get("data") or []
+            by_slug = {str(c.get("slug", "")).lower(): c for c in data}
+            for slug in batch:
+                url = f"https://kick.com/{slug}"
+                c = by_slug.get(slug)
+                if c is None:
+                    out[slug] = ChannelStatus("kick", slug, "not_found", url=url)
+                    continue
+                stream = c.get("stream") or {}
+                cat = (c.get("category") or {}).get("name")
+                if stream.get("is_live"):
+                    out[slug] = ChannelStatus(
+                        "kick", slug, "live", is_gta6=is_gta6_category(cat),
+                        viewers=int(stream.get("viewer_count") or 0), title=c.get("stream_title", ""),
+                        category=cat, url=url, started_at_ms=iso_to_ms(stream.get("start_time")))
+                else:
+                    out[slug] = ChannelStatus("kick", slug, "offline", category=cat, url=url)
+        return out
