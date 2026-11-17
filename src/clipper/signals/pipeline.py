@@ -1,0 +1,94 @@
+"""Sinais de uma live: chat (Twitch IRC ou YouTube via yt-dlp) + volume dos segmentos → Scorer (T041)."""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from pathlib import Path
+
+from clipper.ingest.buffer import Segment
+from clipper.signals.audio import segment_loudness
+from clipper.signals.chat_twitch import run_twitch_chat
+from clipper.signals.chat_youtube import YouTubeChatTail
+from clipper.signals.lexicon import Lexicon
+from clipper.signals.scorer import Candidate, Scorer
+
+BOTS = {"nightbot", "streamelements", "moobot", "fossabot", "streamlabs", "wizebot", "botrixoficial"}
+
+
+class StreamSignals:
+    def __init__(self, key: str, platform: str, url: str, work_dir: Path, lexicon: Lexicon,
+                 threshold: float = 0.55, warmup_s: int = 120) -> None:
+        self.key, self.platform, self.url = key, platform, url
+        self.dir = work_dir
+        self.lexicon = lexicon
+        self.has_chat = platform in ("twitch", "youtube")
+        self.scorer = Scorer(threshold=threshold, warmup_s=warmup_s, has_chat=self.has_chat)
+        self.chat_total = 0
+        self._chat_times: list[int] = []
+        self._last_by_user: dict[str, tuple[str, int]] = {}
+        self._lock = threading.Lock()
+        self._stop = asyncio.Event()
+        self._task: asyncio.Task | None = None
+        self._yt: YouTubeChatTail | None = None
+        self.started_ms = int(time.time() * 1000)
+
+    # ---------- ciclo de vida ----------
+    def start(self) -> None:
+        if self.platform == "twitch":
+            channel = self.key.split(":", 1)[1]
+            self._task = asyncio.get_running_loop().create_task(
+                run_twitch_chat(channel, self.on_chat, self._stop))
+        elif self.platform == "youtube":
+            self._yt = YouTubeChatTail(self.url, self.dir / "chat")
+            self._yt.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._task:
+            self._task.cancel()
+        if self._yt:
+            self._yt.stop()
+
+    # ---------- entradas ----------
+    def on_chat(self, ts_ms: int, user: str, text: str) -> None:
+        u = user.lower()
+        if u in BOTS:
+            return
+        prev = self._last_by_user.get(u)
+        if prev and prev[0] == text and ts_ms - prev[1] < 5000:
+            return  # mesma mensagem repetida pelo mesmo usuário (spam)
+        self._last_by_user[u] = (text, ts_ms)
+        with self._lock:
+            self.scorer.add_chat(ts_ms, self.lexicon.weight(text))
+            self.chat_total += 1
+            self._chat_times.append(ts_ms)
+
+    def add_segments(self, segs: list[Segment]) -> None:
+        """Mede o volume dos segmentos novos (chamar fora do loop principal: usa ffmpeg)."""
+        for s in segs:
+            db = segment_loudness(s.path)
+            if db is not None:
+                with self._lock:
+                    self.scorer.add_audio(s.end_ms, db)
+
+    # ---------- relógio ----------
+    def tick(self, now_ms: int) -> Candidate | None:
+        if self._yt:
+            for ts, user, text in self._yt.poll():
+                self.on_chat(ts, user, text)
+        with self._lock:
+            return self.scorer.tick(now_ms)
+
+    def chat_per_min(self, now_ms: int) -> int:
+        with self._lock:
+            self._chat_times = [t for t in self._chat_times if now_ms - t <= 60_000]
+            return len(self._chat_times)
+
+    def summary(self, now_ms: int) -> str:
+        warm = now_ms - self.started_ms >= self.scorer.warmup_ms
+        chat = f"chat {self.chat_per_min(now_ms)}/min · " if self.has_chat else "sem chat · "
+        nota = f"nota {self.scorer.last_score:.2f}" if warm else (
+            f"aquecendo {max(0, (self.scorer.warmup_ms - (now_ms - self.started_ms)) // 1000)} s")
+        return chat + nota

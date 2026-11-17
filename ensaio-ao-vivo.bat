@@ -11,7 +11,8 @@ echo.
 set /p LINK=Cole o link da live e aperte Enter: 
 if "%LINK%"=="" goto FIM
 echo.
-echo Espere uns 30 segundos gravando, depois aperte 1 para cortar. Q para sair.
+echo Depois de 2 minutos observando, ele corta SOZINHO nos picos de chat e volume.
+echo Voce tambem pode apertar 1 para cortar na hora. Q para sair.
 echo.
 uv run clipper ao-vivo --vigia "" --teste "%LINK%"
 :FIM

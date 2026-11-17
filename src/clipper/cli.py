@@ -303,9 +303,13 @@ def ao_vivo(
     antes: int = typer.Option(30, "--antes", help="Segundos antes do aperto da tecla"),
     depois: int = typer.Option(5, "--depois", help="Segundos depois do aperto da tecla"),
     buffer_min: float = typer.Option(10, "--buffer-min", help="Minutos guardados de cada live"),
+    sem_auto: bool = typer.Option(False, "--sem-auto", help="Desliga a detecção automática (só tecla)"),
+    limiar: float = typer.Option(0.55, "--limiar", help="Nota mínima para cortar sozinho (0 a 1)"),
+    aquecimento: int = typer.Option(120, "--aquecimento",
+                                    help="Segundos observando cada live antes de cortar sozinho"),
     data_dir: str = typer.Option("data", "--dados"),
 ) -> None:
-    """Modo ao vivo: grava quem da vigia entrar em GTA VI e corta quando você apertar a tecla (T040)."""
+    """Modo ao vivo: grava quem da vigia entrar em GTA VI; corta sozinho nos picos e quando você aperta a tecla."""
     import asyncio
     import os
     from pathlib import Path
@@ -338,6 +342,8 @@ def ao_vivo(
     if entries:
         modo = " · QUALQUER JOGO (ensaio)" if qualquer_jogo else ""
         typer.echo(f"Vigia: {len(entries)} streamers ({vigia}){modo}")
+    typer.echo("Detecção automática: " + ("DESLIGADA (só tecla)" if sem_auto else
+               f"ligada · nota mínima {limiar} · começa depois de {aquecimento} s de cada live"))
 
     async def main() -> None:
         async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "gta6-clipper/0.1"}) as c:
@@ -346,7 +352,8 @@ def ao_vivo(
             yt = YouTubeDiscovery(c, os.getenv("YOUTUBE_API_KEY", ""))
             session = LiveSession(Path(data_dir), lives, entries=entries, twitch=tw, kick=kk, youtube=yt,
                                   tests=tests, any_game=qualquer_jogo, pre_s=antes, post_s=depois,
-                                  buffer_minutes=buffer_min, echo=typer.echo)
+                                  buffer_minutes=buffer_min, auto=not sem_auto, threshold=limiar,
+                                  warmup_s=aquecimento, echo=typer.echo)
             keys: asyncio.Queue[str] = asyncio.Queue()
             start_key_reader(asyncio.get_running_loop(), keys)
             await session.run(keys)

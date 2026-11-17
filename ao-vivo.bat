@@ -6,7 +6,8 @@ set PYTHONIOENCODING=utf-8
 where uv >nul 2>nul
 if errorlevel 1 goto SEM_UV
 echo MODO AO VIVO: grava quem da vigia entrar em GTA VI.
-echo Aperte o NUMERO da live para cortar os ultimos 35 segundos. Q para sair.
+echo Corta SOZINHO quando o chat e o volume explodem. Voce tambem pode apertar o NUMERO da live.
+echo Q para sair.
 echo Os clipes ficam em data\clipes
 echo.
 uv run clipper ao-vivo --vigia config\vigia.yaml

@@ -15,6 +15,8 @@ from clipper.live import LiveSession, pick_targets, target_from_url
 
 from .test_recorder_and_cut import fake_live_cmd
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def test_target_from_url() -> None:
     assert target_from_url("https://www.twitch.tv/Gaules").key == "twitch:gaules"
@@ -75,3 +77,56 @@ async def test_manual_clip_end_to_end(tmp_path: Path, monkeypatch: pytest.Monkey
     meta = [json.loads(x) for x in (tmp_path / "clipes" / "clipes.jsonl").read_text().splitlines()]
     assert meta[0]["gatilho"] == "manual" and meta[0]["fim_ms"] - meta[0]["inicio_ms"] == 8000
     assert any("parou de gravar" in x for x in lines)  # encerrou os processos ao sair
+
+
+class FakeChatSignals:
+    """StreamSignals com chat sintético: calmo, depois uma explosão de 'KKKK CLIPA'."""
+
+    def __new__(cls, target, work, lexicon):  # type: ignore[no-untyped-def]
+        import threading
+        import time as _t
+
+        from clipper.signals.pipeline import StreamSignals
+
+        sig = StreamSignals(target.key, target.platform, target.url, work, lexicon, threshold=0.55, warmup_s=8)
+
+        def start() -> None:
+            def feed() -> None:
+                t0 = _t.time()
+                while _t.time() - t0 < 30:
+                    el = _t.time() - t0
+                    burst = 14 <= el < 18
+                    for _ in range(25 if burst else 2):
+                        sig.on_chat(int(_t.time() * 1000), f"u{_t.time_ns()}", "KKKKKK CLIPA" if burst else "oi")
+                    _t.sleep(1)
+            threading.Thread(target=feed, daemon=True).start()
+
+        sig.start = start  # type: ignore[method-assign]
+        return sig
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="precisa de ffmpeg")
+async def test_auto_clip_from_chat_burst(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from clipper.signals.lexicon import Lexicon
+
+    monkeypatch.setattr(recorder_mod, "source_command", lambda platform, url: fake_live_cmd(45))
+    lines: list[str] = []
+    lx = Lexicon.load([ROOT / "config/lexicon/pt.yaml"])
+    session = LiveSession(tmp_path, max_lives=1, tests=[target_from_url("https://www.twitch.tv/fake")],
+                          buffer_minutes=1, auto_pre_s=6, auto_post_s=3, lexicon=lx,
+                          signals_factory=lambda t, w: FakeChatSignals(t, w, lx), echo=lines.append)
+    keys: asyncio.Queue[str] = asyncio.Queue()
+
+    async def drive() -> None:
+        for _ in range(80):
+            await asyncio.sleep(0.5)
+            if any("CLIPE PRONTO" in x for x in lines):
+                break
+        keys.put_nowait("q")
+
+    await asyncio.wait_for(asyncio.gather(session.run(keys), drive()), timeout=60)
+    assert any("MOMENTO DETECTADO" in x for x in lines), "\n".join(lines)
+    clips = list((tmp_path / "clipes").rglob("*_auto.mp4"))
+    assert len(clips) == 1, "\n".join(lines)
+    meta = [json.loads(x) for x in (tmp_path / "clipes" / "clipes.jsonl").read_text().splitlines()]
+    assert meta[0]["gatilho"] == "auto" and meta[0]["nota"] >= 0.55 and "chat_reaction" in meta[0]["sinais"]

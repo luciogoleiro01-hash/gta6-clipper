@@ -20,8 +20,20 @@ from pathlib import Path
 from clipper.clipping.cutter import CutError, cut
 from clipper.discovery.watchlist import PLATFORM_LABEL, ChannelStatus, WatchEntry, Watchlist, check_all
 from clipper.ingest.recorder import Recorder
+from clipper.signals.lexicon import Lexicon
+from clipper.signals.pipeline import StreamSignals
 
 Echo = Callable[[str], None]
+
+
+@dataclass
+class ClipRequest:
+    key: str
+    at_ms: int          # instante de referência: aperto da tecla ou pico detectado
+    pre_ms: int
+    post_ms: int
+    gatilho: str        # manual | auto
+    extra: dict | None = None
 
 
 @dataclass
@@ -75,6 +87,9 @@ class LiveSession:
                  twitch: object | None = None, kick: object | None = None, youtube: object | None = None,
                  tests: list[Target] | None = None, any_game: bool = False, pre_s: int = 30, post_s: int = 5,
                  buffer_minutes: float = 10.0, vigia_every: int = 60, youtube_every: int = 300,
+                 auto: bool = True, threshold: float = 0.55, warmup_s: int = 120, auto_pre_s: int = 25,
+                 auto_post_s: int = 10, lexicon: Lexicon | None = None,
+                 signals_factory: Callable[[Target, Path], StreamSignals] | None = None,
                  echo: Echo = print) -> None:
         self.data_dir = data_dir
         self.max_lives = max_lives
@@ -90,7 +105,13 @@ class LiveSession:
         self.targets: dict[str, Target] = {}
         self._missing: dict[str, int] = {}
         self._status: dict[tuple[str, str], ChannelStatus] = {}
-        self._pending: list[tuple[str, int]] = []  # (recorder_key, instante do pedido)
+        self._pending: list[ClipRequest] = []
+        self.auto = auto
+        self.threshold, self.warmup_s = threshold, warmup_s
+        self.auto_pre_ms, self.auto_post_ms = auto_pre_s * 1000, auto_post_s * 1000
+        self.lexicon = lexicon if lexicon is not None else (Lexicon.default() if auto else Lexicon())
+        self.signals_factory = signals_factory
+        self.signals: dict[str, StreamSignals] = {}
         self.clips_today = 0
         self._stop = False
         self._yt_at = 0.0
@@ -104,11 +125,23 @@ class LiveSession:
         rec.start()
         self.recorders[t.key] = rec
         self.targets[t.key] = t
+        if self.auto:
+            work = self.data_dir / "buffer" / safe
+            sig = (self.signals_factory(t, work) if self.signals_factory else
+                   StreamSignals(t.key, t.platform, t.url, work, self.lexicon, self.threshold, self.warmup_s))
+            try:
+                sig.start()
+            except Exception as e:  # noqa: BLE001
+                self.echo(f"AVISO: chat de {t.label} indisponível ({e}); seguindo só com volume")
+            self.signals[t.key] = sig
         self.echo(f"\a>>> GRAVANDO {t.label} — {t.url}")
 
     def _stop_rec(self, key: str, why: str) -> None:
         rec = self.recorders.pop(key, None)
         self.targets.pop(key, None)
+        sig = self.signals.pop(key, None)
+        if sig:
+            sig.stop()
         if rec:
             rec.stop()
             self.echo(f"--- parou de gravar {rec.label} ({why})")
@@ -150,29 +183,31 @@ class LiveSession:
             self.echo(f"(não existe gravação número {index})")
             return
         key = keys[index - 1]
-        self._pending.append((key, int(time.time() * 1000)))
+        self._pending.append(ClipRequest(key, int(time.time() * 1000), self.pre_ms, self.post_ms, "manual"))
         self.echo(f"✂ corte pedido: {self.recorders[key].label} — sai em ~{self.post_ms // 1000 + 4} s")
 
     def _process_pending(self) -> None:
         now = int(time.time() * 1000)
         still = []
-        for key, at in self._pending:
-            rec = self.recorders.get(key)
+        for req in self._pending:
+            rec = self.recorders.get(req.key)
             if rec is None:
                 continue
             latest = rec.latest_ms() or 0
-            if latest < at + self.post_ms and now < at + self.post_ms + 20_000:
-                still.append((key, at))  # espera os segmentos do "depois" fecharem
+            if latest < req.at_ms + req.post_ms and now < req.at_ms + req.post_ms + 20_000:
+                still.append(req)  # espera os segmentos do "depois" fecharem
                 continue
-            threading.Thread(target=self._do_cut, args=(rec, at), daemon=True).start()
+            threading.Thread(target=self._do_cut, args=(rec, req), daemon=True).start()
         self._pending = still
 
-    def _do_cut(self, rec: Recorder, at: int) -> None:
-        start, end = at - self.pre_ms, at + self.post_ms
+    def _do_cut(self, rec: Recorder, req: ClipRequest) -> None:
+        at = req.at_ms
+        start, end = at - req.pre_ms, at + req.post_ms
         day = datetime.fromtimestamp(at / 1000).strftime("%Y-%m-%d")
         stamp = datetime.fromtimestamp(at / 1000).strftime("%H%M%S")
         name = re.sub(r"[^\w-]+", "_", rec.label).strip("_")
-        out = self.data_dir / "clipes" / day / f"{name}_{stamp}.mp4"
+        tag = "_auto" if req.gatilho == "auto" else ""
+        out = self.data_dir / "clipes" / day / f"{name}_{stamp}{tag}.mp4"
         try:
             cut(rec.select(start, end), start, end, out)
         except CutError as e:
@@ -180,10 +215,21 @@ class LiveSession:
             return
         self.clips_today += 1
         meta = {"arquivo": str(out), "streamer": rec.label, "plataforma": rec.platform, "origem": rec.url,
-                "inicio_ms": start, "fim_ms": end, "gatilho": "manual", "criado_ms": int(time.time() * 1000)}
+                "inicio_ms": start, "fim_ms": end, "gatilho": req.gatilho, "criado_ms": int(time.time() * 1000),
+                **(req.extra or {})}
         with (self.data_dir / "clipes" / "clipes.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(meta, ensure_ascii=False) + "\n")
         self.echo(f"\a✅ CLIPE PRONTO: {out}")
+
+    def _on_candidate(self, key: str, cand) -> None:  # type: ignore[no-untyped-def]
+        rec = self.recorders.get(key)
+        if rec is None:
+            return
+        nomes = {"chat_velocity": "chat", "chat_reaction": "reações", "audio_peak": "volume"}
+        detalhe = ", ".join(f"{nomes.get(k, k)} {v['z']:+.1f}σ" for k, v in cand.signals.items())
+        self.echo(f"\a🤖 MOMENTO DETECTADO em {rec.label}: nota {cand.score:.2f} ({detalhe}) — cortando")
+        self._pending.append(ClipRequest(key, cand.peak_ms, self.auto_pre_ms, self.auto_post_ms, "auto",
+                                         {"nota": round(cand.score, 3), "sinais": cand.signals}))
 
     # ---------- tela ----------
     def status_lines(self) -> list[str]:
@@ -197,7 +243,10 @@ class LiveSession:
             viewers = f" · {t.viewers:,} espect.".replace(",", ".") if t and t.viewers else ""
             buf = rec.buffered_seconds()
             extra = f" ({rec.reconnects}x)" if rec.reconnects else ""
-            lines.append(f"  [{i}] {rec.label:<30} {rec.state}{extra} · buffer {buf // 60}:{buf % 60:02d}{viewers}")
+            sig = self.signals.get(key)
+            sinais = f" · {sig.summary(int(time.time() * 1000))}" if sig else ""
+            lines.append(f"  [{i}] {rec.label:<30} {rec.state}{extra} · buffer {buf // 60}:{buf % 60:02d}"
+                         f"{viewers}{sinais}")
             if rec.state in ("reconectando", "falhou") and rec.last_error:
                 lines.append(f"      motivo: {rec.last_error[-160:]}")
         sched = [(st, e.nome) for e in (self.wl.entries if self.wl else []) for k in e.channels()
@@ -227,8 +276,17 @@ class LiveSession:
                         await self._check_vigia()
                     except Exception as e:  # noqa: BLE001
                         self.echo(f"AVISO vigia: {e}")
-                for rec in list(self.recorders.values()):
-                    await asyncio.to_thread(rec.poll)
+                now_ms = int(time.time() * 1000)
+                for key, rec in list(self.recorders.items()):
+                    new = await asyncio.to_thread(rec.poll)
+                    sig = self.signals.get(key)
+                    if sig is None:
+                        continue
+                    if new:
+                        await asyncio.to_thread(sig.add_segments, new)
+                    cand = sig.tick(now_ms)
+                    if cand:
+                        self._on_candidate(key, cand)
                 self._process_pending()
                 shape = "|".join(f"{k}:{r.state}" for k, r in self.recorders.items())
                 if now - last_screen >= 30 or shape != last_shape:
