@@ -47,7 +47,7 @@ Como operador, quero ver a qualquer momento quais são as lives de GTA VI com ma
 
 **Critérios de aceite**
 1. **Dado** o comando de ranking, **quando** executado, **então** o sistema consulta as três plataformas e devolve uma lista única ordenada por espectadores, com plataforma, canal, título, espectadores, idioma, horário de início e link.
-2. A busca filtra pela categoria GTA VI na Twitch e na Kick e, no YouTube, por palavras-chave no título (`gta 6`, `gta vi`, `gta6`).
+2. A busca filtra pela categoria GTA VI na Twitch e na Kick e, no YouTube, pelo título: precisa citar GTA 6/VI **fora de hashtags** e, por padrão, **não** pode citar outro GTA (GTA 5/V, GTA Online, San Andreas), o que elimina lives de outros jogos que só usam `#gta6`. A opção `--mistas` desliga a segunda regra.
 3. Filtros opcionais: plataforma, idioma, mínimo de espectadores e quantidade de resultados.
 4. Se uma plataforma falhar ou estiver sem credencial, o ranking sai com as demais e informa qual faltou; nunca falha por inteiro.
 5. Modo contínuo: repetir a cada N segundos e salvar cada rodada (histórico para ver quem está subindo).

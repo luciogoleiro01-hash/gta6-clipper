@@ -102,6 +102,8 @@ def top(
                                       help="No modo --watch, consultar o YouTube no máximo a cada N s (cota)"),
     history: str = typer.Option("data/rankings.jsonl", "--history",
                                 help="Arquivo JSONL onde cada rodada é salva ('' desliga)"),
+    mixed: bool = typer.Option(False, "--mistas",
+                               help="YouTube: manter títulos que também citam GTA 5/Online/San Andreas"),
     as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Ranking das lives de GTA VI com mais espectadores no YouTube, Twitch e Kick (US1b)."""
@@ -138,7 +140,7 @@ def top(
                                              os.getenv("KICK_CLIENT_SECRET", ""), category_name=game,
                                              category_id=int(kid) if kid else None))
             if "youtube" in wanted:
-                yt = YouTubeDiscovery(c, os.getenv("YOUTUBE_API_KEY", ""), query=query)
+                yt = YouTubeDiscovery(c, os.getenv("YOUTUBE_API_KEY", ""), query=query, strict=not mixed)
                 sources.append(_Cached(yt, youtube_every) if watch else yt)
             hist = Path(history) if history else None
             if hist:

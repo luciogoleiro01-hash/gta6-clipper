@@ -15,6 +15,27 @@ API = "https://www.googleapis.com/youtube/v3"
 QUOTA_COST_PER_CALL = 101
 DEFAULT_KEYWORDS = ("gta 6", "gta vi", "gta6", "gtavi", "grand theft auto vi", "grand theft auto 6")
 
+_HASHTAG = re.compile(r"#[^\s#]+")
+_GTA6 = re.compile(r"\b(gta\s*(6|vi)|grand\s+theft\s+auto\s+(6|vi))\b", re.IGNORECASE)
+# Outro GTA citado no título: em geral é live de GTA 5/Online/San Andreas "esperando o 6".
+# "gta v" não pode casar com "gta vi" (o \b depois do v garante isso).
+_OTHER_GTA = re.compile(
+    r"\b(gta\s*(5|v|iv|4|online)|grand\s+theft\s+auto\s+(5|v|iv|4)|gta\s+san\s+andreas|san\s+andreas)\b",
+    re.IGNORECASE,
+)
+
+
+def is_gta6_title(title: str, strict: bool = True) -> bool:
+    """True se o título é de uma live de GTA VI.
+
+    - Hashtags nunca contam (`#gta6` em live de outro jogo é o falso positivo mais comum).
+    - Com `strict`, descarta títulos que também citam outro GTA (GTA 5, GTA Online, San Andreas).
+    """
+    text = _HASHTAG.sub(" ", title)
+    if not _GTA6.search(text):
+        return False
+    return not (strict and _OTHER_GTA.search(text))
+
 
 class YouTubeDiscovery:
     platform = "youtube"
@@ -27,10 +48,12 @@ class YouTubeDiscovery:
         keywords: tuple[str, ...] = DEFAULT_KEYWORDS,
         region_code: str | None = None,
         relevance_language: str | None = None,
+        strict: bool = True,
     ) -> None:
         self._c = client
         self._key = api_key
         self.query = query
+        self.strict = strict
         self._kw = re.compile("|".join(re.escape(k) for k in keywords), re.IGNORECASE)
         self.region_code = region_code
         self.relevance_language = relevance_language
@@ -59,7 +82,8 @@ class YouTubeDiscovery:
         self.quota_used += 100
         ids = [
             it["id"]["videoId"] for it in search.get("items", [])
-            if it.get("id", {}).get("videoId") and self._kw.search(it.get("snippet", {}).get("title", ""))
+            if it.get("id", {}).get("videoId")
+            and is_gta6_title(it.get("snippet", {}).get("title", ""), strict=self.strict)
         ]
         if not ids:
             return []
