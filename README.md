@@ -88,7 +88,10 @@ Cada corte sai com acabamento parecido com o das ferramentas pagas, tudo rodando
 - **Legenda palavra por palavra**: a palavra falada no momento ganha cor e um "pulo"; palavras-chave (reação, GTA,
   números) ficam em destaque; emojis aparecem nos gatilhos certos (no máximo 1 a cada 4 s).
 - **Gancho** nos primeiros segundos, em caixa de alto contraste.
-- **Nota de viralidade 0–99** com motivos; a fila de aprovação vem ordenada pela nota. Com `ANTHROPIC_API_KEY` ou
+- **Duas versões de cada corte**: câmera em cima e jogo embaixo, e o jogo inteiro com fundo desfocado; você aprova
+  uma ou as duas (`versoes` no `marca.yaml`).
+- **Pontuação de viralidade 0–99** somando quatro notas de 0 a 25 (Gancho, Engajamento, Valor, Compartilhamento), com
+  tipo de gancho, relevância, título curto e transcrição; a fila de aprovação vem ordenada pela nota. Com `ANTHROPIC_API_KEY` ou
   Ollama rodando, uma IA lê a fala e sugere nota, gancho e trecho (opcional: sem IA, valem as regras locais).
 - **Corte no ponto certo**: começa no início de uma frase, sem "é…"/"então…", e termina depois da reação.
 - **Tirar pausas** (opcional) e redução leve de ruído.

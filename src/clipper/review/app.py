@@ -244,6 +244,22 @@ PAGE = r"""<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
   cursor:pointer} .ok{background:#2e7d32;color:#fff}.no{background:#6b2222;color:#fff}
  .sec{background:#2a3550;color:#fff;margin-top:8px;width:100%}
  .wait{color:#e0b84f}.err{color:#ff7b7b} .empty{padding:40px;color:#888}
+ .card{width:380px}
+ .tabs{display:flex;gap:6px;margin-bottom:6px} .tab{flex:1;padding:6px;border:0;border-radius:6px;background:#2a2a2a;
+  color:#bbb;font-size:12px;font-weight:600;cursor:pointer} .tab.on{background:#4f8cff;color:#fff}
+ .ttl{font-size:17px;font-weight:800;margin:10px 0 2px;color:#fff} .when{font-size:12px;color:#999}
+ .score{display:flex;gap:12px;align-items:center;border:1px solid #333;border-radius:12px;padding:12px;margin-top:10px}
+ .ring{--p:0;--c:#5ee07a;width:58px;height:58px;border-radius:50%;flex:0 0 58px;display:grid;place-items:center;
+  background:conic-gradient(var(--c) calc(var(--p)*1%),#333 0)} .ring b{width:46px;height:46px;border-radius:50%;
+  background:#1d1d1d;display:grid;place-items:center;font-size:19px;color:#fff}
+ .sc-t{font-weight:700;color:#fff} .sc-s{font-size:12px;color:#aaa}
+ .bars{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin-top:12px;font-size:12px;color:#ccc}
+ .bar-h{display:flex;justify-content:space-between} .bar{height:6px;background:#333;border-radius:3px;margin-top:4px}
+ .bar i{display:block;height:100%;border-radius:3px;background:#e8e8e8}
+ .tr{background:#161616;border:1px solid #2a2a2a;border-radius:10px;padding:10px;margin-top:10px;font-size:13px;
+  color:#ddd;line-height:1.5} .tr p{margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
+  overflow:hidden} .tr.full p{display:block} .tr a{color:#9bb8ff;font-size:12px;cursor:pointer;display:inline-block;margin-top:4px}
+ .apv{display:flex;gap:6px;align-items:center;font-size:12px;color:#aaa;margin-top:8px} .apv select{flex:1}
 </style></head><body>
 <header><b>Aprovar clipes</b><span id="count"></span>
 <span>Atalhos: <b>J/K</b> próximo/anterior · <b>A</b> aprovar · <b>D</b> descartar · <b>Espaço</b> play</span></header>
@@ -288,31 +304,69 @@ function editor(c,i){
     <textarea id="leg${i}">${esc(linhas)}</textarea>
     <button class="sec" onclick="refazer(${i})">Refazer vídeo com estas escolhas</button></details>`;
 }
+const NOMES_DIM={gancho:'Gancho',engajamento:'Engajamento',valor:'Valor',compartilhamento:'Compartilhamento'};
+const ICON={gancho:'💬',engajamento:'📈',valor:'⭐',compartilhamento:'🔗'};
+const hhmm=ms=>new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+let versao={};  /* versão que está na tela de cada cartão */
+function painel(c){
+  const cur=c.curadoria||{}, p=c.plano||{}, n=c.nota_viral;
+  if(n==null) return '';
+  const cor=n>=70?'#5ee07a':(n>=50?'#f2c84b':'#e57373');
+  const notas=cur.notas||{};
+  const tipo=cur.tipo_gancho?`Gancho de ${esc(cur.tipo_gancho)}`:'Gancho';
+  const rel=cur.relevancia!=null?` · ${cur.relevancia}% de relevância`:'';
+  const bars=Object.keys(NOMES_DIM).filter(k=>notas[k]!=null).map(k=>`<div><div class="bar-h"><span>${ICON[k]} ${NOMES_DIM[k]}</span>
+    <b>${notas[k]}/25</b></div><div class="bar"><i style="width:${notas[k]*4}%"></i></div></div>`).join('');
+  return `<div class="score"><div class="ring" style="--p:${n};--c:${cor}"><b>${n}</b></div>
+    <div><div class="sc-t">Pontuação de viralidade</div><div class="sc-s">${tipo}${rel}${cur.fonte&&cur.fonte!=='regras'?' · IA: '+esc(cur.fonte):''}</div></div></div>
+    ${bars?`<div class="bars">${bars}</div>`:''}`;
+}
+function quando(c){
+  const p=c.plano||{};
+  if(!c.inicio_ms||p.inicio==null) return '';
+  const a=c.inicio_ms+p.inicio*1000, b=c.inicio_ms+p.fim*1000;
+  return `${hhmm(a)} – ${hhmm(b)} · ${mmss(p.fim-p.inicio)}`;
+}
 function render(){
   const el=document.getElementById('list');
   if(!clips.length){el.innerHTML='<div class="empty">Nenhum clipe pendente. Eles aparecem aqui sozinhos.</div>';return}
   el.innerHTML=clips.map((c,i)=>{
     const pronto=c.estado==='pronto';
-    const sinais=c.sinais?Object.entries(c.sinais).map(([k,v])=>k.replace('chat_velocity','chat')
-      .replace('chat_reaction','reações').replace('audio_peak','volume')+' '+v.z+'σ').join(' · '):'';
     const titulos=(c.titulos||[]).map(t=>`<option>${esc(t)}</option>`).join('');
     const cur=c.curadoria||{};
-    const why=(cur.motivos||[]).slice(0,4).join(' · ');
+    const why=(cur.motivos||[]).slice(0,5).join(' · ');
+    const vs=c.versoes||[{nome:'principal',rotulo:'Vertical'}];
+    const atual=versao[c.id]||'principal';
+    const tabs=pronto&&vs.length>1?`<div class="tabs">${vs.map(v=>`<button class="tab ${v.nome===atual?'on':''}"
+      onclick="trocar(${i},'${v.nome}')">${esc(v.rotulo)}</button>`).join('')}</div>`:'';
+    const src=pronto?`/media/${encodeURI(c.id)}?tipo=${atual}&r=${c.render_s||0}`:`/media/${encodeURI(c.id)}?tipo=original`;
+    const titulo=cur.titulo||(c.titulos||[])[0]||c.streamer||'';
+    const trans=c.transcricao||'';
     return `<div class="card ${i===sel?'sel':''}" id="c${i}">
-      <video id="v${i}" src="/media/${encodeURI(c.id)}?tipo=${pronto?'vertical':'original'}&r=${c.render_s||0}" controls preload="metadata"></video>
-      <div class="meta">${notaBadge(c)}<span class="badge ${c.gatilho}">${c.gatilho==='auto'?'automático':'manual'}</span>
-      ${cur.fonte&&cur.fonte!=='regras'?`<span class="badge">IA: ${cur.fonte}</span>`:''}
-      <br><b>${esc(c.streamer)}</b> · ${fmt(c.inicio_ms||0)}
-      ${sinais?`<br>${sinais}`:''}
-      ${why?`<div class="why">${esc(why)}</div>`:''}
-      ${pronto?'':(c.estado==='erro'?`<br><span class="err">erro: ${esc(c.erro)}</span>`:
-        '<br><span class="wait">gerando vertical e legenda…</span>')}
+      ${tabs}<video id="v${i}" src="${src}" controls preload="metadata"></video>
+      <div class="ttl">${esc(titulo)}</div>
+      <div class="when">${quando(c)||fmt(c.inicio_ms||0)} · <b>${esc(c.streamer)}</b>
+        · <span class="badge ${c.gatilho}">${c.gatilho==='auto'?'automático':'manual'}</span></div>
+      ${painel(c)}
+      ${trans?`<div class="tr" id="tr${i}"><b>Transcrição</b><p>${esc(trans)}</p>
+        <a onclick="document.getElementById('tr${i}').classList.toggle('full');this.textContent=this.textContent==='Ver mais'?'Ver menos':'Ver mais'">Ver mais</a></div>`:''}
+      <div class="meta">${why?`<div class="why">${esc(why)}</div>`:''}
+      ${pronto?'':(c.estado==='erro'?`<span class="err">erro: ${esc(c.erro)}</span>`:
+        '<span class="wait">gerando vertical e legenda…</span>')}
       ${c.aviso_legenda?`<br><span class="wait">${esc(c.aviso_legenda)}</span>`:''}</div>
-      ${pronto?`<select onchange="this.nextElementSibling.value=this.value">${titulos}</select>
-      <input value="${esc((c.titulos||[''])[0])}">`:''}
+      ${pronto?`<label>Título do post</label><select onchange="this.nextElementSibling.value=this.value">${titulos}</select>
+      <input class="titulo" value="${esc((c.titulos||[''])[0])}">`:''}
       ${pronto||c.estado==='erro'?editor(c,i):''}
+      ${pronto&&vs.length>1?`<div class="apv">Aprovar: <select id="apv${i}"><option value="tela">a versão na tela</option>
+        <option value="ambas">as duas versões</option></select></div>`:''}
       <div class="btns"><button class="ok" ${pronto?'':'disabled'} onclick="decide(${i},'aprovar')">Aprovar (A)</button>
       <button class="no" onclick="decide(${i},'descartar')">Descartar (D)</button></div></div>`}).join('');
+}
+function trocar(i,nome){
+  const c=clips[i]; versao[c.id]=nome; const v=document.getElementById('v'+i); delete v.dataset.orig;
+  v.src=`/media/${encodeURI(c.id)}?tipo=${nome}&r=${c.render_s||0}`;
+  document.querySelectorAll('#c'+i+' .tab').forEach(t=>t.classList.toggle('on',t.getAttribute('onclick').includes(`'${nome}'`)));
 }
 function original(i){const v=document.getElementById('v'+i); const c=clips[i];
   v.dataset.orig='1'; v.src=`/media/${encodeURI(c.id)}?tipo=original`; v.play();}
@@ -340,9 +394,11 @@ async function refazer(i){
 }
 async function decide(i,acao){
   const c=clips[i]; if(!c) return;
-  const card=document.getElementById('c'+i); const input=card.querySelector('select+input');
+  const card=document.getElementById('c'+i); const input=card.querySelector('input.titulo');
   const opt={method:'POST',headers:{'Content-Type':'application/json'}};
-  if(acao==='aprovar') opt.body=JSON.stringify({titulo:input?input.value:'clipe'});
+  const apv=document.getElementById('apv'+i);
+  const ver=apv&&apv.value==='ambas'?'ambas':(versao[c.id]||'principal');
+  if(acao==='aprovar') opt.body=JSON.stringify({titulo:input?input.value:'clipe',versao:ver});
   const r=await fetch(`/api/clips/${encodeURI(c.id)}/${acao}`,opt);
   if(!r.ok){alert((await r.json()).detail);return}
   clips.splice(i,1); sel=Math.min(sel,clips.length-1); render();

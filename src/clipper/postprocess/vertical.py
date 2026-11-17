@@ -360,7 +360,7 @@ def _graph_layout(layout: str, cam: Box | None, src_w: int, src_h: int, avoid: B
         return f"{src}scale=-2:{H},crop={W}:{H}[v0]"
     return (f"{src}split=2[a][b];"
             f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma=28,"
-            f"eq=brightness=-0.12[bg];"
+            f"eq=brightness=-0.05[bg];"
             f"[b]scale={W}:-2[fg];[bg][fg]overlay=0:{VIDEO_Y}[v0]")
 
 
@@ -530,7 +530,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
 
     # legenda + gancho
     font_name, fontsdir, font_desc = _resolve_font(style)
-    caption_y = {"stack": TOP_H - 14, "follow": 1400, "center": 1400}.get(layout, VIDEO_Y + VIDEO_H + 170)
+    caption_y = {"stack": TOP_H - 14, "follow": 1400, "center": 1400}.get(layout, VIDEO_Y + VIDEO_H + 250)
     ass_name = None
     if words or (plan.hook and style.gancho):
         ass_name = write_karaoke(out.with_suffix(".ass"), words, style, font_name, caption_y,
