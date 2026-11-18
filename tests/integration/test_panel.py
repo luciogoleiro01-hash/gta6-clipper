@@ -43,7 +43,7 @@ def test_status_counts_clips_and_is_off_by_default(tmp_path: Path, cfg: Path) ->
         write_meta(mp4, {"arquivo": str(mp4), "streamer": "X", **extra})
     st = TestClient(create_app(tmp_path)).get("/api/painel/status").json()
     assert st["ligado"] is False
-    assert st["clipes"] == {"prontos": 1, "gerando": 1, "aprovados_hoje": 1, "total": 3}
+    assert st["clipes"] == {"prontos": 1, "gerando": 1, "aprovados_hoje": 1, "para_postar": 1, "total": 3}
 
 
 def test_live_start_validates_input(tmp_path: Path, cfg: Path) -> None:

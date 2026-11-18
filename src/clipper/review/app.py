@@ -18,6 +18,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
+from clipper import posting
 from clipper.postprocess.job import (
     LAYOUTS,
     apply_caption_edits,
@@ -73,6 +74,18 @@ class LiveStart(BaseModel):
 
 class CutNow(BaseModel):
     indice: int
+
+
+class PostPrep(BaseModel):
+    rede: str
+    textos: dict | None = None
+    mostrar_arquivo: bool = True
+
+
+class PostDone(BaseModel):
+    rede: str
+    link: str = ""
+    desfazer: bool = False
 
 
 def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
@@ -270,6 +283,8 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
                            "gerando": sum(c.get("estado") in ("cortado", "renderizando") for c in pend),
                            "aprovados_hoje": sum(1 for c in clips if c.get("decisao") == "aprovado"
                                                  and (c.get("decidido_ms") or 0) >= midnight_ms),
+                           "para_postar": sum(1 for c in clips if c.get("decisao") == "aprovado"
+                                              and len(c.get("postagens") or {}) < len(posting.REDES)),
                            "total": len(clips)}}
 
     @app.get("/api/painel/log")
@@ -336,6 +351,63 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
         return pn.marca_values()
+
+    # ---------- postagem assistida (grátis; quem publica é o operador) ----------
+    def approved_clip(clip_id: str) -> tuple[Path, dict]:
+        mp4 = find(clip_id)
+        m = read_meta(mp4)
+        if m.get("decisao") != "aprovado":
+            raise HTTPException(409, "só dá para postar um corte aprovado")
+        return mp4, m
+
+    def post_view(m: dict) -> dict:
+        arq = [a for a in (m.get("aprovados") or [m.get("aprovado_em")]) if a]
+        return {"id": m["id"], "streamer": m.get("streamer"), "titulo": m.get("titulo"),
+                "decidido_ms": m.get("decidido_ms"), "nota_viral": m.get("nota_viral"),
+                "arquivo": arq[0] if arq else None, "arquivo_existe": bool(arq) and Path(arq[0]).exists(),
+                "textos": posting.texts_for(m), "postagens": m.get("postagens") or {},
+                "duracao_s": (m.get("plano") or {}).get("fim", 0) - (m.get("plano") or {}).get("inicio", 0)}
+
+    @app.get("/api/aprovados")
+    def approved_list() -> list[dict]:
+        out = [post_view(m) for m in all_clips() if m.get("decisao") == "aprovado"]
+        out.sort(key=lambda c: (len(c["postagens"]) >= len(posting.REDES), -(c["decidido_ms"] or 0)))
+        return out
+
+    @app.post("/api/clips/{clip_id:path}/preparar-postagem")
+    def post_prepare(clip_id: str, body: PostPrep) -> dict:
+        if body.rede not in posting.REDES:
+            raise HTTPException(422, "rede deve ser youtube ou tiktok")
+        mp4, m = approved_clip(clip_id)
+        if body.textos is not None:
+            try:
+                campos = posting.validate_texts(body.rede, body.textos)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+            m.setdefault("textos_post", {})[body.rede] = campos
+            write_meta(mp4, m)
+        m["id"] = clip_id
+        view = post_view(m)
+        mostrou = posting.reveal(Path(view["arquivo"])) if body.mostrar_arquivo and view["arquivo"] else False
+        return {"url": posting.UPLOAD_URLS[body.rede], "textos": view["textos"][body.rede],
+                "arquivo": view["arquivo"], "mostrou_arquivo": mostrou}
+
+    @app.post("/api/clips/{clip_id:path}/postado")
+    def post_done(clip_id: str, body: PostDone) -> dict:
+        if body.rede not in posting.REDES:
+            raise HTTPException(422, "rede deve ser youtube ou tiktok")
+        mp4, m = approved_clip(clip_id)
+        posts = m.setdefault("postagens", {})
+        if body.desfazer:
+            posts.pop(body.rede, None)
+        else:
+            try:
+                link = posting.validate_link(body.rede, body.link)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+            posts[body.rede] = {"ms": int(time.time() * 1000), "link": link}
+        write_meta(mp4, m)
+        return {"ok": True, "postagens": posts}
 
     @app.get("/api/painel/sistema")
     def sistema() -> dict:
