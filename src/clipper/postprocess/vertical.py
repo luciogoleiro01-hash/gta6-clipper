@@ -273,8 +273,8 @@ def video_encoder() -> list[str]:
                                 "-i", "color=black:s=256x256:d=0.2", "-c:v", "h264_amf", "-f", "null", "-"],
                                capture_output=True, timeout=30, creationflags=_NO_WINDOW)
         if probe.returncode == 0:
-            return ["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", "21", "-qp_p", "23"]
-    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21"]
+            return ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "18", "-qp_p", "20"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-tune", "film"]
 
 
 def ass_time(t: float) -> str:
@@ -349,8 +349,8 @@ def _graph_layout(layout: str, cam: Box | None, src_w: int, src_h: int, avoid: B
         gw = min(src_w, int(src_h * W / bh) // 2 * 2)
         gx = gameplay_x(src_w, gw, avoid)
         return (f"{src}split=2[a][b];"
-                f"[a]{send}crop@cam={cw}:{ch}:{cx}:{cy},scale={W}:{th}[top];"
-                f"[b]crop={gw}:{src_h}:{gx}:0,scale={W}:{bh}[bot];"
+                f"[a]{send}crop@cam={cw}:{ch}:{cx}:{cy},scale={W}:{th}:flags=lanczos{cam_sharpen(ch, th)}[top];"
+                f"[b]crop={gw}:{src_h}:{gx}:0,scale={W}:{bh}:flags=lanczos[bot];"
                 f"[top][bot]vstack=inputs=2[v0]")
     if layout == "follow":
         sw = int(round(src_w * H / src_h)) // 2 * 2
@@ -362,6 +362,15 @@ def _graph_layout(layout: str, cam: Box | None, src_w: int, src_h: int, avoid: B
             f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma=28,"
             f"eq=brightness=-0.05[bg];"
             f"[b]scale={W}:-2[fg];[bg][fg]overlay=0:{VIDEO_Y}[v0]")
+
+
+def cam_sharpen(src_h: int, out_h: int) -> str:
+    """Nitidez leve no rosto quando a câmera é ampliada (quanto mais ampliada, um pouco mais forte)."""
+    k = out_h / max(1, src_h)
+    if k < 1.3:
+        return ""
+    amount = 0.5 if k < 2 else (0.75 if k < 3.5 else 0.95)
+    return f",unsharp=5:5:{amount}:5:5:0"
 
 
 def watermark_y(layout: str) -> int:
@@ -662,7 +671,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
             zoom = (round(max(0.0, tp - 0.25), 2), round(min(final_dur, tp + 1.25), 2))
             if layout_graph.endswith("[v0]"):
                 layout_graph = (layout_graph[:-4] + "[v0a]"
-                                + f";[0:v]{pre},crop={zw}:{zh}:{zx}:{area.y},scale={W}:{H}:flags=lanczos,setsar=1[zm]"
+                                + f";[0:v]{pre},crop={zw}:{zh}:{zx}:{area.y},scale={W}:{H}:flags=lanczos{cam_sharpen(zh, H)},setsar=1[zm]"
                                 + f";[v0a][zm]overlay=0:0:enable='between(t,{zoom[0]},{zoom[1]})'[v0]")
             else:
                 zoom = None

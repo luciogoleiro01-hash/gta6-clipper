@@ -15,7 +15,10 @@ from pathlib import Path
 from clipper.ingest.buffer import Segment, SegmentBuffer
 from clipper.tools import ffmpeg_path, py_module
 
-QUALITY = "720p60,720p,best"
+# 1080p (a "fonte" da live): só copia os segmentos, sem recompactar, então quase não pesa no processador.
+# Internet fraca: QUALIDADE_GRAVACAO=720p60,720p,best no .env
+QUALITY = os.environ.get("QUALIDADE_GRAVACAO", "1080p60,1080p,936p60,900p60,720p60,720p,best")
+MAX_HEIGHT = 720 if QUALITY.startswith("720") else 1080
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
 
@@ -23,7 +26,7 @@ def source_command(platform: str, url: str) -> list[str]:
     """Comando que escreve o vídeo da live (MPEG-TS) na saída padrão."""
     if platform == "kick":
         return [*py_module("yt_dlp"), "--quiet", "--no-warnings", "--no-part", "--hls-use-mpegts",
-                "--ffmpeg-location", ffmpeg_path(), "-f", "best[height<=720]/best", "-o", "-", url]
+                "--ffmpeg-location", ffmpeg_path(), "-f", f"best[height<={MAX_HEIGHT}]/best", "-o", "-", url]
     return [*py_module("streamlink"), "--stdout", "--loglevel", "error", "--hls-live-edge", "3", url, QUALITY]
 
 
