@@ -167,6 +167,21 @@ label.rot{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .chave input{accent-color:var(--laranja)}
 .link{background:none;border:0;color:var(--laranja);padding:0;margin-top:6px;font-weight:600}
 
+/* postar */
+.post{display:grid;grid-template-columns:150px 1fr 1fr;gap:18px;background:var(--painel);border-radius:var(--r3);padding:16px;margin-bottom:16px}
+.post .vid{width:150px;aspect-ratio:9/16;border-radius:var(--r2);overflow:hidden;background:#000}
+.post .vid video{width:100%;height:100%;display:block}
+.rede{background:var(--noite);border-radius:var(--r2);padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.rede h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.rede h3 .feito{margin-left:auto;color:var(--ok);font-size:12px;font-weight:700}
+.rede textarea.campo{min-height:110px;font-size:13px}
+.rede .conta{font-size:11px;color:var(--fraco);text-align:right;margin-top:-4px}
+.rede .conta.ruim{color:var(--perigo)}
+.rede .lin{display:flex;gap:6px;flex-wrap:wrap}
+.passos{margin:0;padding-left:18px;color:var(--suave);font-size:12px;line-height:1.6}
+.post .info h3{margin:0 0 4px;font-size:16px;font-weight:800;font-stretch:88%}
+@media (max-width:1150px){.post{grid-template-columns:110px 1fr}.post .rede{grid-column:span 2}.post .vid{width:110px}}
+
 /* tabelas */
 table{width:100%;border-collapse:collapse}
 th{text-align:left;color:var(--fraco);font-weight:600;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--linha)}
@@ -203,6 +218,7 @@ td .tit{color:var(--suave);font-size:12px;display:block;max-width:520px;overflow
     <a href="#inicio" data-p="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="txt">Início</span></a>
     <a href="#ao-vivo" data-p="ao-vivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg><span class="txt">Ao vivo</span></a>
     <a href="#clipes" data-p="clipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span class="txt">Clipes</span><span class="cont" id="cont-clipes" hidden></span></a>
+    <a href="#postar" data-p="postar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg><span class="txt">Postar</span><span class="cont" id="cont-postar" hidden></span></a>
     <a href="#lives" data-p="lives"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span class="txt">Lives em alta</span></a>
     <a href="#streamers" data-p="streamers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11h6M20 8v6"/></svg><span class="txt">Streamers</span></a>
     <a href="#visual" data-p="visual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.4-1.2-1.6-1.2-3 0-.9.7-1.4 1.7-1.4H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg><span class="txt">Visual do canal</span></a>
@@ -258,6 +274,7 @@ async function carregarStatus(){
   $('#pilula-txt').textContent=st.ligado?(n?`Ao vivo, gravando ${n} ${n===1?'live':'lives'}`:'Ao vivo, procurando lives'):'Ao vivo desligado';
   const c=st.clipes||{};
   const cont=$('#cont-clipes'); cont.hidden=!c.prontos; cont.textContent=c.prontos||'';
+  const cp=$('#cont-postar'); cp.hidden=!c.para_postar; cp.textContent=c.para_postar||'';
   $('#topo-acoes').innerHTML=st.ligado?`<button class="btn btn-perigo btn-peq" onclick="desligar()">Desligar ao vivo</button>`
     :`<button class="btn btn-pri btn-peq" onclick="location.hash='ao-vivo'">Ligar ao vivo</button>`;
 }
@@ -270,7 +287,7 @@ async function carregarClips(){ try{S.clips=await api('/api/clips')}catch(e){} }
 function render(){
   const p=pagina();
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p||(p==='editor'&&a.dataset.p==='clipes')));
-  ({inicio:vInicio,'ao-vivo':vAoVivo,clipes:vClipes,editor:vEditor,lives:vLives,streamers:vStreamers,visual:vVisual,sistema:vSistema}[p]||vInicio)();
+  ({inicio:vInicio,'ao-vivo':vAoVivo,clipes:vClipes,editor:vEditor,postar:vPostar,lives:vLives,streamers:vStreamers,visual:vVisual,sistema:vSistema}[p]||vInicio)();
 }
 window.addEventListener('hashchange',()=>{S.edit=null;render()});
 
@@ -382,7 +399,7 @@ function vClipes(){
 }
 async function aprovar(id,versao){
   const c=S.clips.find(x=>x.id===id); const tit=(c&&(c.titulos||[])[0])||titulo(c||{});
-  try{await post(`/api/clips/${encodeURI(id)}/aprovar`,{titulo:tit,versao});toast('Aprovado e copiado para data/aprovados');
+  try{await post(`/api/clips/${encodeURI(id)}/aprovar`,{titulo:tit,versao});toast('Aprovado. Ele já está em Postar');
     S.clips=S.clips.filter(x=>x.id!==id);render()}catch(e){toast(e.message)}
 }
 async function descartar(id){
@@ -498,6 +515,63 @@ async function refazer(){
 setInterval(()=>{const v=$('#video'),box=$('#linhas');if(!v||!box||v.dataset.orig)return;const t=v.currentTime;
   box.querySelectorAll('.lr').forEach(r=>{const a=parseFloat(r.querySelector('.ia').value),b=parseFloat(r.querySelector('.ib').value),on=t>=a&&t<b;
   if(on!==r.classList.contains('on')){r.classList.toggle('on',on);if(on&&!box.contains(document.activeElement)&&r.scrollIntoView)r.scrollIntoView({block:'nearest'})}})},250);
+
+/* ---------- Postar (assistido, grátis) ---------- */
+const LIM={titulo:100,descricao:5000,legenda:2200};
+async function vPostar(){
+  let lista;
+  try{lista=await api('/api/aprovados')}catch(e){toast(e.message);return}
+  S.aprovados=lista;
+  const campo=(c,rede,k,rot,linhas)=>{const v=c.textos[rede][k]||'';
+    return `<label class="rot" for="${rede}-${k}-${esc(c.id)}">${rot}</label>
+    ${linhas?`<textarea class="campo" id="${rede}-${k}-${esc(c.id)}" data-lim="${LIM[k]}" oninput="contar(this)">${esc(v)}</textarea>`
+      :`<input class="campo" id="${rede}-${k}-${esc(c.id)}" data-lim="${LIM[k]}" value="${esc(v)}" oninput="contar(this)">`}
+    <div class="conta">${v.length}/${LIM[k]}</div>`};
+  const rede=(c,r)=>{const p=c.postagens[r], nome=r==='youtube'?'YouTube Shorts':'TikTok';
+    return `<div class="rede"><h3>${plat(r)} ${nome}${p?`<span class="feito">Postado ${p.ms?horaC(p.ms):''}</span>`:''}</h3>
+      ${r==='youtube'?campo(c,r,'titulo','Título',false)+campo(c,r,'descricao','Descrição',true):campo(c,r,'legenda','Legenda',true)}
+      <div class="lin">
+        <button class="btn btn-pri btn-peq" onclick="abrirEnvio('${esc(c.id)}','${r}')" ${c.arquivo_existe?'':'disabled'}>Abrir envio do ${r==='youtube'?'YouTube':'TikTok'}</button>
+        ${r==='youtube'?`<button class="btn btn-peq" onclick="copiar('${esc(c.id)}','${r}','descricao')">Copiar descrição</button>`:''}
+      </div>
+      ${p?`<p class="dica" style="margin:0">${p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">Ver o post</a> · `:''}<button class="link" style="margin:0" onclick="marcarPost('${esc(c.id)}','${r}',true)">Desmarcar</button></p>`
+        :`<div class="lin"><input class="campo" id="link-${r}-${esc(c.id)}" placeholder="Link do post (opcional)" style="flex:1;min-width:140px">
+          <button class="btn btn-ok btn-peq" onclick="marcarPost('${esc(c.id)}','${r}')">Marcar como postado</button></div>`}
+    </div>`};
+  $('#view').innerHTML=`<div class="cab"><div><h1>Postar</h1><p class="sub">Cortes aprovados. Você publica na página oficial de cada rede, de graça.</p></div></div>
+    <div class="aviso"><b>Como funciona:</b> clique em <b>Abrir envio</b>. O painel copia o texto, abre a página de envio da rede e mostra o vídeo numa pasta.
+      <ol class="passos"><li>Arraste o vídeo da pasta para a página de envio.</li>
+      <li>Cole o texto com Ctrl+V (no YouTube, o título; depois volte aqui em <b>Copiar descrição</b>).</li>
+      <li>Publique por lá e volte aqui em <b>Marcar como postado</b>.</li></ol></div>
+    ${lista.length?lista.map(c=>`<article class="post">
+      <div class="vid"><video src="/media/${encodeURI(c.id)}?tipo=principal" controls preload="none" poster="/thumb/${encodeURI(c.id)}"></video></div>
+      ${rede(c,'youtube')}${rede(c,'tiktok')}
+      <p class="dica" style="grid-column:1/-1;margin:-6px 0 0">${esc(c.streamer)}${c.decidido_ms?`, aprovado às ${horaC(c.decidido_ms)}`:''}${c.arquivo_existe?'':' · o arquivo aprovado não foi encontrado em data/aprovados'}</p>
+    </article>`).join(''):'<div class="vazio">Nenhum corte aprovado ainda. Aprove um em <a href="#clipes">Clipes</a> e ele aparece aqui.</div>'}`;
+}
+function contar(el){const n=el.value.length,lim=+el.dataset.lim,d=el.nextElementSibling;d.textContent=`${n}/${lim}`;d.classList.toggle('ruim',n>lim)}
+function lerTextos(id,rede){const g=k=>{const e=document.getElementById(`${rede}-${k}-${id}`);return e?e.value:''};
+  return rede==='youtube'?{titulo:g('titulo'),descricao:g('descricao')}:{legenda:g('legenda')}}
+async function copiarTexto(t){
+  try{await navigator.clipboard.writeText(t);return true}
+  catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();
+    let ok=false;try{ok=document.execCommand('copy')}catch(_){};ta.remove();return ok}
+}
+async function copiar(id,rede,k){const t=lerTextos(id,rede)[k];if(await copiarTexto(t))toast('Descrição copiada: cole com Ctrl+V');else toast('Não deu para copiar; selecione o texto e copie')}
+async function abrirEnvio(id,rede){
+  const t=lerTextos(id,rede), principal=rede==='youtube'?t.titulo:t.legenda;
+  const copiou=await copiarTexto(principal);
+  const janela=window.open('about:blank','_blank');
+  try{const r=await post(`/api/clips/${encodeURI(id)}/preparar-postagem`,{rede,textos:t});
+    if(janela) janela.location=r.url; else window.open(r.url,'_blank');
+    toast((copiou?(rede==='youtube'?'Título copiado. ':'Legenda copiada. '):'')+(r.mostrou_arquivo?'O vídeo está na pasta que abriu.':'Vídeo: '+r.arquivo));
+  }catch(e){if(janela)janela.close();toast(e.message)}
+}
+async function marcarPost(id,rede,desfazer){
+  const el=document.getElementById(`link-${rede}-${id}`);
+  try{await post(`/api/clips/${encodeURI(id)}/postado`,{rede,link:el?el.value:'',desfazer:!!desfazer});
+    toast(desfazer?'Desmarcado':'Marcado como postado');await carregarStatus();vPostar()}catch(e){toast(e.message)}
+}
 
 /* ---------- Lives em alta ---------- */
 async function vLives(force){
