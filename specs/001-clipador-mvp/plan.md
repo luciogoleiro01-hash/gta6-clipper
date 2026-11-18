@@ -106,7 +106,7 @@ sequenceDiagram
     participant Op as Revisor
     Chat->>Scorer: SignalFrame (1/s)
     Scorer->>Det: score=0.71
-    Note over Det: abre janela (≥0.55)
+    Note over Det: abre janela (≥0.40; era 0.55 até 18/11 — calibrado com Alanzoka e Davy Jones ao vivo)
     Scorer->>Det: score=0.33
     Note over Det: fecha janela (<0.35), pico = máx
     Det->>RQ: CandidateCreated(peak_ts)

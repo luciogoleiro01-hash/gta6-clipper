@@ -337,7 +337,7 @@ def ao_vivo(
     buffer_min: float = typer.Option(10, "--buffer-min", help="Minutos guardados de cada live"),
     sem_auto: bool = typer.Option(False, "--sem-auto", help="Desliga a detecção automática (só tecla)"),
     sem_vertical: bool = typer.Option(False, "--sem-vertical", help="Não gera o vertical com legenda"),
-    limiar: float = typer.Option(0.55, "--limiar", help="Nota mínima para cortar sozinho (0 a 1)"),
+    limiar: float = typer.Option(0.40, "--limiar", help="Nota mínima para cortar sozinho (0 a 1)"),
     aquecimento: int = typer.Option(120, "--aquecimento",
                                     help="Segundos observando cada live antes de cortar sozinho"),
     data_dir: str = typer.Option("data", "--dados"),

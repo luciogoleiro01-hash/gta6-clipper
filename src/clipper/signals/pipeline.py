@@ -19,7 +19,7 @@ BOTS = {"nightbot", "streamelements", "moobot", "fossabot", "streamlabs", "wizeb
 
 class StreamSignals:
     def __init__(self, key: str, platform: str, url: str, work_dir: Path, lexicon: Lexicon,
-                 threshold: float = 0.55, warmup_s: int = 120) -> None:
+                 threshold: float = 0.40, warmup_s: int = 120) -> None:
         self.key, self.platform, self.url = key, platform, url
         self.dir = work_dir
         self.lexicon = lexicon

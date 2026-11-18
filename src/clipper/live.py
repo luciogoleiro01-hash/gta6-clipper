@@ -170,7 +170,7 @@ class LiveSession:
                  twitch: object | None = None, kick: object | None = None, youtube: object | None = None,
                  tests: list[Target] | None = None, any_game: bool = False, pre_s: int = 30, post_s: int = 5,
                  buffer_minutes: float = 10.0, vigia_every: int = 60, youtube_every: int = 300,
-                 auto: bool = True, threshold: float = 0.55, warmup_s: int = 120, auto_pre_s: int = 40,
+                 auto: bool = True, threshold: float = 0.40, warmup_s: int = 120, auto_pre_s: int = 40,
                  auto_post_s: int = 15, lexicon: Lexicon | None = None,
                  signals_factory: Callable[[Target, Path], StreamSignals] | None = None,
                  render: bool = True, render_workers: int = 1, whisper_model: str = "small",
