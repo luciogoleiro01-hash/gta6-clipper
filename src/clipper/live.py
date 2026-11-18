@@ -45,6 +45,7 @@ class Target:
     platform: str
     url: str
     viewers: int = 0
+    priority: int = 0
 
 
 def target_from_url(url: str) -> Target:
@@ -155,12 +156,13 @@ def pick_targets(entries: list[WatchEntry], statuses: dict[tuple[str, str], Chan
             st = statuses.get((platform, ch))
             if not st or st.state != "live" or not (st.is_gta6 or any_game) or not st.url:
                 continue
-            t = Target(f"{platform}:{ch}", f"{e.nome} ({PLATFORM_LABEL[platform]})", platform, st.url, st.viewers)
+            t = Target(f"{platform}:{ch}", f"{e.nome} ({PLATFORM_LABEL[platform]})", platform, st.url, st.viewers,
+                       e.prioridade)
             if best is None or t.viewers > best.viewers:
                 best = t
         if best:
             out.append(best)
-    return sorted(out, key=lambda t: t.viewers, reverse=True)
+    return sorted(out, key=lambda t: (t.priority, t.viewers), reverse=True)
 
 
 class LiveSession:
@@ -247,6 +249,7 @@ class LiveSession:
             self.echo(f"AVISO {k}: {err}")
         wanted = pick_targets(self.wl.entries, self._status, self.any_game)
         wanted_keys = {t.key for t in wanted}
+        self._make_room(wanted)
         for t in wanted:
             self._start(t)
             if t.key in self.targets:
@@ -261,6 +264,22 @@ class LiveSession:
                 if self._missing[key] >= 2:  # 2 checagens seguidas fora do ar / fora de GTA VI
                     self._stop_rec(key, "saiu do ar ou trocou de jogo")
                     self._missing.pop(key, None)
+
+    def _make_room(self, wanted: list[Target]) -> None:
+        """Vagas cheias e entrou alguém de prioridade MAIOR: para a gravação de menor prioridade da vigia.
+
+        Só troca por prioridade (não por número de espectadores), para não ficar trocando de live à toa.
+        """
+        for t in wanted:
+            if t.key in self.recorders or len(self.recorders) < self.max_lives:
+                continue
+            running = [(self.targets[k].priority, k) for k in self.recorders
+                       if k in self.targets and not any(k == x.key for x in self.tests)]
+            if not running:
+                return
+            low_prio, low_key = min(running)
+            if t.priority > low_prio:
+                self._stop_rec(low_key, f"dando a vaga para {t.label} (prioridade maior)")
 
     # ---------- cortes ----------
     def request_clip(self, index: int) -> None:

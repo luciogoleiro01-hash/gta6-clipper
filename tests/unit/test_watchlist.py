@@ -23,7 +23,7 @@ def _json(data: object, status: int = 200) -> httpx.Response:
 def test_versioned_watchlist_loads() -> None:
     entries = load_watchlist(ROOT / "config/vigia.yaml")
     names = [e.nome for e in entries]
-    assert names[:2] == ["Alanzoka", "Skorpion Gamer"] and len(entries) == 8
+    assert names[:2] == ["Alanzoka", "Skorpion Gamer"] and len(entries) == 9
     alan = entries[0]
     assert alan.permissao_clipar == "verificar"
     assert alan.youtube == ["UCIwspRtKNszHhIhl36gREjQ"] and alan.twitch == ["alanzoka"]
@@ -161,3 +161,38 @@ def test_first_round_already_live_alerts() -> None:
     wl = Watchlist([WatchEntry(nome="Cross", youtube=["UC1"])])
     alerts = wl.update({("youtube", "UC1"): ChannelStatus("youtube", "UC1", "live", True, 500)})
     assert len(alerts) == 1
+
+
+def test_priority_orders_targets_and_takes_slot() -> None:
+    """18/11: Davy Jones (Gameplayrj) e Paulinho com prioridade alta ganham as 2 vagas do notebook."""
+    from pathlib import Path
+
+    from clipper.discovery.watchlist import ChannelStatus, load_watchlist
+    from clipper.live import LiveSession, Target, pick_targets
+
+    wl = load_watchlist(Path("config/vigia.yaml"))
+    byname = {e.nome: e for e in wl}
+    assert byname["Paulinho o LOKO"].prioridade == 10 and byname["Davy Jones"].prioridade == 10
+    assert byname["Alanzoka"].prioridade == 0
+    st = {("twitch", "alanzoka"): ChannelStatus("twitch", "alanzoka", "live", True, 232754, url="https://t/alan"),
+          ("youtube", "UCJAbkIY17zAmCTNQHH0bQoQ"): ChannelStatus("youtube", "UCJAbkIY17zAmCTNQHH0bQoQ", "live",
+                                                                True, 159112, url="https://y/davy"),
+          ("youtube", "UCdlJx-w37viXFNq__qZ7ARQ"): ChannelStatus("youtube", "UCdlJx-w37viXFNq__qZ7ARQ", "live",
+                                                                True, 50000, url="https://y/paulinho")}
+    order = [t.label for t in pick_targets(wl, st)]
+    assert order[:2] == ["Davy Jones (YouTube)", "Paulinho o LOKO (YouTube)"] and order[2] == "Alanzoka (Twitch)"
+
+    s = LiveSession.__new__(LiveSession)
+    s.max_lives, s.tests, stopped = 2, [], []
+    s.recorders = {"twitch:alanzoka": object(), "youtube:UCJAbkIY17zAmCTNQHH0bQoQ": object()}
+    s.targets = {"twitch:alanzoka": Target("twitch:alanzoka", "Alanzoka (Twitch)", "twitch", "u", 232754, 0),
+                 "youtube:UCJAbkIY17zAmCTNQHH0bQoQ": Target("youtube:UCJAbkIY17zAmCTNQHH0bQoQ", "Davy", "youtube",
+                                                            "u", 159112, 10)}
+
+    def stop(key: str, why: str) -> None:
+        stopped.append(key)
+        s.recorders.pop(key)
+
+    s._stop_rec = stop  # type: ignore[method-assign]
+    s._make_room(pick_targets(wl, st))
+    assert stopped == ["twitch:alanzoka"]  # Alanzoka (prioridade normal) cede a vaga ao Paulinho

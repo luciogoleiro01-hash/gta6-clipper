@@ -37,6 +37,7 @@ class WatchEntry:
     kick: list[str] = field(default_factory=list)
     permissao_clipar: str = "verificar"
     nota: str = ""
+    prioridade: int = 0   # maior grava primeiro quando as vagas de live acabam (notebook: 2)
 
     def channels(self) -> list[tuple[str, str]]:
         return ([("youtube", c) for c in self.youtube] + [("twitch", c.lower()) for c in self.twitch]
@@ -49,6 +50,16 @@ def _as_list(v: object) -> list[str]:
     if isinstance(v, str):
         return [v]
     return [str(x) for x in v]  # type: ignore[union-attr]
+
+
+def _prio(v: object) -> int:
+    """`prioridade`: número (maior = antes) ou alta/normal/baixa."""
+    if isinstance(v, str):
+        return {"alta": 10, "normal": 0, "baixa": -10}.get(v.strip().lower(), 0)
+    try:
+        return int(v)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0
 
 
 def load_watchlist(path: str | Path) -> list[WatchEntry]:
@@ -65,6 +76,7 @@ def load_watchlist(path: str | Path) -> list[WatchEntry]:
             kick=_as_list(raw.get("kick")),
             permissao_clipar=perm,
             nota=str(raw.get("nota") or ""),
+            prioridade=_prio(raw.get("prioridade")),
         ))
     return out
 

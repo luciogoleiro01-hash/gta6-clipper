@@ -4,6 +4,8 @@
 # youtube: IDs de canal (UC...). Use o ID, não o @handle: não gasta cota para resolver.
 # twitch / kick: login do canal (o que vem depois de twitch.tv/ ou kick.com/).
 # permissao_clipar: sim | nao | verificar  (ver docs/compliance.md; a vigia só monitora, não clipa)
+# prioridade: alta | normal | baixa (ou um número). Com as vagas cheias (notebook: 2 lives), quem tem prioridade
+#   maior grava primeiro e toma a vaga de quem tem menor. Empate: quem tem mais espectadores.
 #
 # Cota do YouTube: cada canal custa ~1 unidade por verificação. Com 10 canais a cada 5 min,
 # ~3.200 unidades/dia (a cota grátis é 10.000/dia).
@@ -38,6 +40,7 @@ streamers:
     nota: "Confirmado na live de 24 h do YouTube (19/11)."
 
   - nome: Davy Jones
+    prioridade: alta                               # pedido do operador em 18/11
     youtube:
       - UCrKXYE-Y4saxVFPI7Fuuzyw                  # @DavaJonas (canal secundário, 3,1 mi)
       - UCJAbkIY17zAmCTNQHH0bQoQ                  # @Gameplayrj (8,6 mi)
@@ -56,3 +59,10 @@ streamers:
     youtube: [UCu1JULG6VBu7gUhJRWW6ncQ]          # @ProgramadoCross
     permissao_clipar: verificar
     nota: "Começa 18/11 08h (horário da Nova Zelândia)."
+
+  - nome: Paulinho o LOKO
+    prioridade: alta                               # pedido do operador em 18/11
+    youtube: [UCdlJx-w37viXFNq__qZ7ARQ]          # PAULINHO O LOKO (canal principal)
+    twitch: [paulinholokobr]
+    permissao_clipar: verificar
+    nota: "Adicionado em 18/11 a pedido do operador."
