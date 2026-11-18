@@ -354,6 +354,36 @@ class LiveSession:
         self._pending.append(ClipRequest(key, cand.peak_ms, self.auto_pre_ms, self.auto_post_ms, "auto",
                                          {"nota": round(cand.score, 3), "sinais": cand.signals}))
 
+    # ---------- painel ----------
+    def snapshot(self) -> dict:
+        """Estado estruturado para o painel (spec 003, T300). Só leitura: pode ser chamado de outra thread."""
+        now = int(time.time() * 1000)
+        lives = []
+        for i, (key, rec) in enumerate(list(self.recorders.items()), 1):
+            t = self.targets.get(key)
+            sig = self.signals.get(key)
+            item = {"indice": i, "key": key, "label": rec.label, "plataforma": rec.platform, "url": rec.url,
+                    "estado": rec.state, "buffer_s": rec.buffered_seconds(), "espectadores": t.viewers if t else 0,
+                    "reconexoes": rec.reconnects, "erro": (rec.last_error or "")[-200:]
+                    if rec.state in ("reconectando", "falhou") else ""}
+            if sig:
+                warm_left = max(0, (sig.scorer.warmup_ms - (now - sig.started_ms)) // 1000)
+                item.update({"chat_min": sig.chat_per_min(now) if sig.has_chat else None,
+                             "nota": round(sig.scorer.last_score, 3), "aquecendo_s": int(warm_left),
+                             "limiar": sig.scorer.threshold})
+            lives.append(item)
+        sched = []
+        for e in (self.wl.entries if self.wl else []):
+            for k in e.channels():
+                st = self._status.get(k)
+                if st and st.state == "scheduled" and st.scheduled_ms:
+                    sched.append({"nome": e.nome, "quando_ms": st.scheduled_ms})
+        return {"gravando": lives, "max_lives": self.max_lives, "clipes": self.clips_today,
+                "fila_vertical": self.render_queue, "agendados": sorted(sched, key=lambda x: x["quando_ms"])[:5]}
+
+    def stop(self) -> None:
+        self._stop = True
+
     # ---------- tela ----------
     def status_lines(self) -> list[str]:
         hora = datetime.now().strftime("%H:%M:%S")

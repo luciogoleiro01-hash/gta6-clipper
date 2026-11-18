@@ -1,0 +1,318 @@
+"""Painel único (spec 003): o modo ao vivo, o ranking, a vigia, a marca e o sistema dentro do servidor da revisão.
+
+O modo ao vivo roda numa thread com o seu próprio loop asyncio; o servidor só lê `snapshot()` e manda comandos
+(cortar, parar) com `call_soon_threadsafe`. O que antes saía na janela preta vai para um registro em memória.
+Nada aqui publica em rede social (constituição, Art. II).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import threading
+import time
+from collections import deque
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+VIGIA_PATH = ROOT / "config" / "vigia.yaml"
+
+VIGIA_HEADER = """# Lista de vigia — streamers que queremos acompanhar no lançamento de GTA VI.
+# Editada pelo painel (página Streamers) ou à mão.
+# youtube: IDs de canal (UC...). twitch / kick: login do canal.
+# permissao_clipar: sim | nao | verificar  (ver docs/compliance.md)
+# prioridade: alta | normal | baixa (opcional). Sem prioridade, grava quem tem mais espectadores.
+"""
+
+
+class EventLog:
+    """O que antes ia para a janela preta, com horário, para o painel mostrar."""
+
+    def __init__(self, size: int = 400) -> None:
+        self._items: deque[dict] = deque(maxlen=size)
+        self._seq = 0
+        self._lock = threading.Lock()
+
+    def __call__(self, text: str) -> None:
+        for line in str(text).replace("\a", "").splitlines():
+            line = line.rstrip()
+            if not line.strip():
+                continue
+            kind = ("corte" if "CLIPE PRONTO" in line or "MOMENTO DETECTADO" in line or "corte pedido" in line
+                    else "video" if "VERTICAL PRONTO" in line
+                    else "erro" if line.startswith(("ERRO", "AVISO")) or "falhou" in line
+                    else "live" if line.startswith(("***", ">>>", "---")) else "info")
+            with self._lock:
+                self._seq += 1
+                self._items.append({"seq": self._seq, "ms": int(time.time() * 1000), "tipo": kind, "texto": line})
+
+    def since(self, seq: int = 0) -> list[dict]:
+        with self._lock:
+            return [e for e in self._items if e["seq"] > seq]
+
+
+class LiveController:
+    """Liga, desliga e comanda uma LiveSession em segundo plano."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = data_dir
+        self.log = EventLog()
+        self.session: Any = None
+        self.thread: threading.Thread | None = None
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.config: dict = {}
+        self.started_ms: int | None = None
+        self.error: str | None = None
+
+    @property
+    def running(self) -> bool:
+        return self.thread is not None and self.thread.is_alive()
+
+    def start(self, modo: str = "vigia", links: list[str] | None = None, limiar: float = 0.40,
+              max_lives: int | None = None, qualquer_jogo: bool = False) -> None:
+        if self.running:
+            raise RuntimeError("o modo ao vivo já está ligado")
+        from clipper.tools import kill_children_on_exit
+
+        kill_children_on_exit()
+        self.config = {"modo": modo, "links": links or [], "limiar": limiar, "max_lives": max_lives,
+                       "qualquer_jogo": qualquer_jogo}
+        self.error = None
+        self.session = None
+        self.started_ms = int(time.time() * 1000)
+        self.thread = threading.Thread(target=self._run, name="ao-vivo", daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        try:
+            asyncio.run(self._main())
+        except Exception as e:  # noqa: BLE001
+            self.error = str(e)[:400]
+            self.log(f"ERRO no modo ao vivo: {e}")
+        finally:
+            self.loop = None
+
+    async def _main(self) -> None:
+        import httpx
+
+        from clipper.discovery.kick import KickDiscovery
+        from clipper.discovery.twitch import TwitchDiscovery
+        from clipper.discovery.watchlist import load_watchlist
+        from clipper.discovery.youtube import YouTubeDiscovery
+        from clipper.live import LiveSession, target_from_url, with_channel_name
+        from clipper.tools import machine_profile
+
+        cfg = self.config
+        prof = machine_profile()
+        lives = cfg.get("max_lives") or prof.max_lives
+        tests = []
+        for u in cfg.get("links") or []:
+            try:
+                tests.append(await asyncio.to_thread(with_channel_name, target_from_url(u)))
+            except ValueError as e:
+                self.log(f"AVISO {e}")
+        entries = load_watchlist(vigia_path()) if cfg.get("modo") == "vigia" else []
+        self.log(f"Modo ao vivo ligado: até {lives} lives, nota mínima {cfg.get('limiar')}"
+                 + (f", vigiando {len(entries)} streamers" if entries else "")
+                 + (f", {len(tests)} link(s)" if tests else ""))
+        self.loop = asyncio.get_running_loop()
+        async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "gta6-clipper/0.1"}) as c:
+            tw = TwitchDiscovery(c, os.getenv("TWITCH_CLIENT_ID", ""), os.getenv("TWITCH_CLIENT_SECRET", ""))
+            kk = KickDiscovery(c, os.getenv("KICK_CLIENT_ID", ""), os.getenv("KICK_CLIENT_SECRET", ""))
+            yt = YouTubeDiscovery(c, os.getenv("YOUTUBE_API_KEY", ""))
+            self.session = LiveSession(self.data_dir, lives, entries=entries, twitch=tw, kick=kk, youtube=yt,
+                                       tests=tests, any_game=bool(cfg.get("qualquer_jogo")),
+                                       threshold=float(cfg.get("limiar") or 0.40),
+                                       render_workers=prof.render_workers, whisper_model=prof.whisper_model,
+                                       echo=self.log)
+            await self.session.run(None)
+        self.log("Modo ao vivo desligado.")
+
+    def stop(self, wait: float = 30.0) -> None:
+        s, loop = self.session, self.loop
+        if s is not None:
+            if loop is not None:
+                loop.call_soon_threadsafe(s.stop)
+            else:
+                s.stop()
+        if self.thread is not None:
+            self.thread.join(timeout=wait)
+
+    def cut(self, indice: int) -> None:
+        s, loop = self.session, self.loop
+        if not self.running or s is None or loop is None:
+            raise RuntimeError("o modo ao vivo não está ligado")
+        loop.call_soon_threadsafe(s.request_clip, indice)
+
+    def status(self) -> dict:
+        snap = self.session.snapshot() if (self.session is not None and self.running) else None
+        return {"ligado": self.running, "desde_ms": self.started_ms if self.running else None,
+                "config": self.config if self.running else None, "erro": self.error, "sessao": snap}
+
+
+# ---------- ranking (com cache: cada busca do YouTube gasta 100 unidades de cota) ----------
+class RankingCache:
+    def __init__(self, ttl_s: float = 180.0) -> None:
+        self.ttl = ttl_s
+        self._at = 0.0
+        self._data: dict | None = None
+        self._lock = asyncio.Lock()
+
+    async def get(self, force: bool = False) -> dict:
+        async with self._lock:
+            if self._data is not None and not force and time.monotonic() - self._at < self.ttl:
+                return {**self._data, "cache_s": int(time.monotonic() - self._at)}
+            self._data = await fetch_ranking()
+            self._at = time.monotonic()
+            return {**self._data, "cache_s": 0}
+
+
+async def fetch_ranking(limit: int = 20) -> dict:
+    import httpx
+
+    from clipper.discovery.kick import KickDiscovery
+    from clipper.discovery.ranking import rank
+    from clipper.discovery.twitch import TwitchDiscovery
+    from clipper.discovery.youtube import YouTubeDiscovery
+
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "gta6-clipper/0.1"}) as c:
+        key = os.getenv("YOUTUBE_API_KEY", "")
+        sources = [TwitchDiscovery(c, os.getenv("TWITCH_CLIENT_ID", ""), os.getenv("TWITCH_CLIENT_SECRET", "")),
+                   KickDiscovery(c, os.getenv("KICK_CLIENT_ID", ""), os.getenv("KICK_CLIENT_SECRET", "")),
+                   YouTubeDiscovery(c, key),
+                   YouTubeDiscovery(c, key, name="youtube-br", region_code="BR", relevance_language="pt")]
+        result = await rank(sources, limit=limit, per_source_limit=100)
+    return {"at_ms": int(time.time() * 1000), "mundo": [s.to_dict() for s in result.streams],
+            "brasil": [s.to_dict() for s in result.top_language("pt", limit)], "erros": result.errors,
+            "por_plataforma": result.per_platform}
+
+
+# ---------- vigia ----------
+_ID_YT = re.compile(r"^UC[\w-]{22}$")
+_LOGIN = re.compile(r"^[A-Za-z0-9_]{2,40}$")
+
+
+def vigia_path() -> Path:
+    return Path(os.environ.get("VIGIA_ARQUIVO", VIGIA_PATH))
+
+
+def read_vigia(path: Path | None = None) -> list[dict]:
+    path = path or vigia_path()
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return list((data or {}).get("streamers") or [])
+
+
+def validate_streamer(item: dict) -> dict:
+    nome = str(item.get("nome", "")).strip()
+    if not nome:
+        raise ValueError("o streamer precisa de um nome")
+    out: dict[str, Any] = {"nome": nome[:60]}
+    for plat, pat in (("youtube", _ID_YT), ("twitch", _LOGIN), ("kick", _LOGIN)):
+        vals = item.get(plat) or []
+        vals = [vals] if isinstance(vals, str) else list(vals)
+        vals = [str(v).strip() for v in vals if str(v).strip()]
+        bad = [v for v in vals if not pat.match(v)]
+        if bad:
+            dica = "o ID do canal começa com UC e tem 24 caracteres" if plat == "youtube" else "use o login do canal"
+            raise ValueError(f"{plat}: '{bad[0]}' não parece válido ({dica})")
+        if vals:
+            out[plat] = vals
+    if not any(k in out for k in ("youtube", "twitch", "kick")):
+        raise ValueError("informe pelo menos um canal (YouTube, Twitch ou Kick)")
+    perm = str(item.get("permissao_clipar", "verificar")).strip().lower()
+    out["permissao_clipar"] = perm if perm in ("sim", "nao", "verificar") else "verificar"
+    if item.get("prioridade") not in (None, "", "normal", 0):
+        out["prioridade"] = item["prioridade"]
+    if str(item.get("nota") or "").strip():
+        out["nota"] = str(item["nota"]).strip()[:400]
+    return out
+
+
+def write_vigia(items: list[dict], path: Path | None = None) -> None:
+    path = path or vigia_path()
+    clean = [validate_streamer(i) for i in items]
+    names = [c["nome"].lower() for c in clean]
+    if len(names) != len(set(names)):
+        raise ValueError("há dois streamers com o mesmo nome")
+    body = yaml.safe_dump({"streamers": clean}, allow_unicode=True, sort_keys=False, width=120)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(VIGIA_HEADER + "\n" + body, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+# ---------- marca ----------
+def update_marca(values: dict, path: Path | None = None) -> list[str]:
+    """Troca só as linhas `chave: valor` pedidas, mantendo os comentários do arquivo. Devolve os avisos."""
+    from clipper.postprocess.style import DEFAULT_PATH, Style, parse_style
+
+    path = path or Path(os.environ.get("MARCA_ARQUIVO", DEFAULT_PATH))
+    known = {f for f in Style.__dataclass_fields__ if f != "avisos"}
+    current = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+    merged = {**(current or {}), **{k: v for k, v in values.items() if k in known}}
+    st = parse_style(merged)
+    if st.avisos:
+        raise ValueError("; ".join(st.avisos))
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    done = set()
+    for i, ln in enumerate(lines):
+        m = re.match(r"^(\w+):(\s*)([^#]*?)(\s*#.*)?$", ln)
+        if m and m.group(1) in values and m.group(1) in known:
+            k = m.group(1)
+            lines[i] = f"{k}:{m.group(2) or ' '}{_yaml_value(values[k])}{m.group(4) or ''}"
+            done.add(k)
+    for k in values:
+        if k in known and k not in done:
+            lines.append(f"{k}: {_yaml_value(values[k])}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return []
+
+
+def _yaml_value(v: object) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int | float):
+        return str(v)
+    s = str(v)
+    return f'"{s}"' if s.startswith("#") or s.startswith("@") or ":" in s or not s else s
+
+
+def marca_values() -> dict:
+    from dataclasses import asdict
+
+    from clipper.postprocess.style import load_style
+
+    st = load_style()
+    d = asdict(st)
+    d.pop("avisos", None)
+    return {"valores": d, "avisos": list(st.avisos)}
+
+
+# ---------- sistema ----------
+def system_report() -> dict:
+    import shutil
+
+    from clipper.postprocess.vertical import video_encoder
+    from clipper.tools import ffmpeg_path, machine_profile
+
+    try:
+        ff = ffmpeg_path()
+    except RuntimeError:
+        ff = None
+    prof = machine_profile()
+    keys = {n: bool(os.getenv(n, "").strip()) for n in ("TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET", "KICK_CLIENT_ID",
+                                                         "KICK_CLIENT_SECRET", "YOUTUBE_API_KEY",
+                                                         "ANTHROPIC_API_KEY")}
+    try:
+        from clipper.cli import quality_report
+
+        quality = quality_report()
+    except Exception as e:  # noqa: BLE001
+        quality = [f"não foi possível ler: {e}"]
+    free = shutil.disk_usage(ROOT).free // (1024 ** 3)
+    return {"ffmpeg": ff, "encoder": "placa AMD (h264_amf)" if "h264_amf" in " ".join(video_encoder()) else "CPU",
+            "threads": prof.threads, "max_lives": prof.max_lives, "modelo_legenda": prof.whisper_model,
+            "chaves": keys, "qualidade": quality, "disco_livre_gb": int(free)}

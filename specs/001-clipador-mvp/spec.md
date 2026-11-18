@@ -160,7 +160,7 @@ Como operador, quero que as aprovações/descartes melhorem o detector ao longo 
 | FR-017 | O sistema DEVE gerar ranking unificado das lives de GTA VI por espectadores no YouTube, Twitch e Kick. | US1b |
 | FR-018 | O sistema DEVE suportar a Kick como terceira plataforma de descoberta. | US1b |
 | FR-019 | O revisor DEVE poder corrigir o texto da legenda antes de aprovar; o vertical é refeito com o texto corrigido, mantendo os tempos. | US3, US4 |
-| FR-020 | O vertical DEVE trazer, abaixo do crédito ao streamer, a marca d'água do canal do operador (`MARCA_DAGUA`, padrão `@grandtheftclipsBR`), semitransparente e menor que o crédito, sem nunca substituí-lo. | US3 |
+| FR-020 | O vertical DEVE trazer, abaixo do crédito ao streamer, a marca d'água do canal do operador (`MARCA_DAGUA`, padrão `@gtclipsbr` (o @grandtheftclipsBR já tinha dono no YouTube)), semitransparente e menor que o crédito, sem nunca substituí-lo. | US3 |
 | FR-016 | O sistema DEVE persistir estado (lives, candidatos, decisões) para sobreviver a reinício sem perder a fila. | todas |
 
 ## 5. Requisitos não funcionais

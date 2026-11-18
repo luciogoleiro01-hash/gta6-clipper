@@ -51,7 +51,7 @@ class Style:
     # versões de cada corte: ambas (câmera em cima + fundo desfocado) | camera | desfocado
     versoes: str = "desfocado"   # padrão do operador desde 18/11
     # marca d'água (o .env MARCA_DAGUA, se existir, tem prioridade)
-    marca_dagua: str = "@grandtheftclipsBR"
+    marca_dagua: str = "@gtclipsbr"
     avisos: tuple[str, ...] = field(default=(), compare=False)
 
     @property
