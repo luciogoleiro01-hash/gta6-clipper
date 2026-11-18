@@ -151,3 +151,19 @@ def test_youtube_link_credit_uses_channel_name(monkeypatch) -> None:  # type: ig
     assert live.with_channel_name(tw) == tw
     monkeypatch.setattr(live, "youtube_channel_name", lambda url: None)
     assert live.with_channel_name(live.target_from_url("https://youtu.be/uW_HVRaziQ8")).label == "uW_HVRaziQ8 (YouTube)"
+
+
+def test_channel_live_link_resolves_current_video(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Link /channel/UC…/live ou /@canal/live: grava o vídeo da live atual e credita o canal."""
+    from clipper import live
+
+    t = live.target_from_url("https://www.youtube.com/channel/UCdlJx-w37viXFNq__qZ7ARQ")
+    assert t.key == "youtube:UCdlJx-w37viXFNq__qZ7ARQ" and t.url.endswith("/channel/UCdlJx-w37viXFNq__qZ7ARQ/live")
+    h = live.target_from_url("https://www.youtube.com/@gameplayrj/live")
+    assert h.key == "youtube:@gameplayrj" and h.key != t.key
+    monkeypatch.setattr(live, "youtube_live_video", lambda url: ("abcdefghijk", "PAULINHO O LOKO"))
+    r = live.with_channel_name(t)
+    assert r.label == "PAULINHO O LOKO (YouTube)" and r.url == "https://www.youtube.com/watch?v=abcdefghijk"
+    assert r.key == t.key
+    monkeypatch.setattr(live, "youtube_live_video", lambda url: None)
+    assert live.with_channel_name(h) == h  # fora do ar: mantém o link do canal

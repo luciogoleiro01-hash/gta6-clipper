@@ -372,7 +372,10 @@ def ao_vivo(
 
             tests = [with_channel_name(t) for t in tests]
             for t in tests:
-                if t.platform == "youtube" and t.label.startswith(t.key.split(":", 1)[1]):
+                if t.platform == "youtube" and t.url.endswith("/live"):
+                    typer.echo(f"AVISO: {t.label} não parece estar ao vivo agora ({t.url}). Vou tentar mesmo assim.",
+                               err=True)
+                elif t.platform == "youtube" and t.label.startswith(t.key.split(":", 1)[1].lstrip("@")):
                     typer.echo(f"AVISO: não achei o nome do canal de {t.url}; o crédito vai sair com o código do "
                                f"vídeo. Corrija o @ na página de aprovação antes de aprovar.", err=True)
     except ValueError as e:

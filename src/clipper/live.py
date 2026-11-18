@@ -57,8 +57,17 @@ def target_from_url(url: str) -> Target:
         name = re.split(r"kick\.com/", u)[1].split("/")[0].split("?")[0].lower()
         return Target(f"kick:{name}", f"{name} (Kick)", "kick", f"https://kick.com/{name}")
     if "youtube.com" in u or "youtu.be" in u:
-        vid = re.search(r"(?:v=|youtu\.be/|/live/)([\w-]{11})", u)
-        name = vid.group(1) if vid else re.sub(r"\W+", "-", u.split("/")[-1])[:20]
+        vid = re.search(r"(?:v=|youtu\.be/|/live/)([\w-]{11})(?:[?&#/]|$)", u)
+        if vid:
+            name = vid.group(1)
+            return Target(f"youtube:{name}", f"{name} (YouTube)", "youtube", u)
+        # live atual de um canal: youtube.com/@handle(/live) ou youtube.com/channel/UC…(/live)
+        ch = re.search(r"youtube\.com/(@[\w.-]+|channel/UC[\w-]{22})", u)
+        if ch:
+            ident = ch.group(1).replace("channel/", "")
+            return Target(f"youtube:{ident}", f"{ident.lstrip('@')} (YouTube)", "youtube",
+                          f"https://www.youtube.com/{ch.group(1)}/live")
+        name = re.sub(r"\W+", "-", u.split("/")[-1])[:20]
         return Target(f"youtube:{name}", f"{name} (YouTube)", "youtube", u)
     raise ValueError(f"não reconheci a plataforma do link: {url}")
 
@@ -96,9 +105,38 @@ def youtube_channel_name(url: str, timeout: float = 25.0) -> str | None:
         return None
 
 
+def youtube_live_video(url: str, timeout: float = 40.0) -> tuple[str, str] | None:
+    """Link `/@canal/live` → (id do vídeo da live atual, nome do canal) pelo yt-dlp. Fora do ar → None."""
+    import os
+    import subprocess
+
+    from clipper.tools import py_module
+
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+    try:
+        r = subprocess.run([*py_module("yt_dlp"), "--no-warnings", "--skip-download", "--print", "id",
+                            "--print", "channel", "--print", "live_status", url],
+                           capture_output=True, text=True, timeout=timeout, creationflags=flags)
+    except Exception:  # noqa: BLE001
+        return None
+    lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
+    if len(lines) >= 3 and lines[2] == "is_live" and re.fullmatch(r"[\w-]{11}", lines[0]):
+        return lines[0], lines[1]
+    return None
+
+
 def with_channel_name(t: Target) -> Target:
-    """Troca o código do vídeo pelo nome do canal no rótulo (vira o @ do crédito)."""
+    """Troca o código do vídeo pelo nome do canal no rótulo (vira o @ do crédito).
+
+    Link de canal (`/@canal/live`): descobre o vídeo da live atual, para gravar e ler o chat dele.
+    """
     if t.platform != "youtube":
+        return t
+    if t.url.endswith("/live") and "/live/" not in t.url:
+        found = youtube_live_video(t.url)
+        if found:
+            vid, name = found
+            return replace(t, label=f"{name} (YouTube)", url=f"https://www.youtube.com/watch?v={vid}")
         return t
     name = youtube_channel_name(t.url)
     return replace(t, label=f"{name} (YouTube)") if name else t
