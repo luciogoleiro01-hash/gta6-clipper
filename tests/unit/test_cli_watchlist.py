@@ -33,3 +33,12 @@ def test_watchlist_screen(capsys) -> None:  # type: ignore[no-untyped-def]
     assert "AGENDADA 18/11" in out and "(GTA VI)" in out and "https://y/sched" in out
     assert "não encontrado: Twitch davyjonesbr" in out
     assert "\a*** Alanzoka ENTROU AO VIVO EM GTA VI no Twitch" in out and "NÃO CLIPAR" in out
+
+
+def test_windows_helpers_are_noops_elsewhere() -> None:
+    import os
+
+    from clipper.tools import disable_console_quick_edit, kill_children_on_exit
+
+    if os.name != "nt":
+        assert disable_console_quick_edit() is False and kill_children_on_exit() is False

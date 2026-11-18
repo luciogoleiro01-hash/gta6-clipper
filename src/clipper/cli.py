@@ -363,6 +363,10 @@ def ao_vivo(
     except RuntimeError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(4) from e
+    from clipper.tools import disable_console_quick_edit, kill_children_on_exit
+
+    disable_console_quick_edit()   # clique na janela não congela mais o programa
+    kill_children_on_exit()        # fechar a janela encerra também as gravações
     prof = machine_profile()
     lives = max_lives or prof.max_lives
     try:
@@ -490,6 +494,10 @@ def revisar(
     from pathlib import Path
 
     import uvicorn
+
+    from clipper.tools import disable_console_quick_edit
+
+    disable_console_quick_edit()
 
     from clipper.review.app import create_app
 
