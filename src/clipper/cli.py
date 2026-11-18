@@ -448,7 +448,8 @@ def vertical(
             typer.echo(f"pulando {a}")
             continue
         typer.echo(f"Gerando vertical de {p.name}...")
-        m = process_clip(p, label, plataforma, origem, whisper_model=prof.whisper_model, layout=layout)
+        m = process_clip(p, label, plataforma, origem, whisper_model=prof.whisper_model, layout=layout,
+                         language=None)
         if m.get("estado") == "pronto":
             typer.echo(f"  pronto em {m.get('transcricao_s', 0) + m.get('render_s', 0):.0f} s"
                        f" · layout {m.get('layout')} · {m.get('legendas', 0)} palavras"

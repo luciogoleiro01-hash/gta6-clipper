@@ -4,6 +4,7 @@
 # youtube: IDs de canal (UC...). Use o ID, não o @handle: não gasta cota para resolver.
 # twitch / kick: login do canal (o que vem depois de twitch.tv/ ou kick.com/).
 # permissao_clipar: sim | nao | verificar  (ver docs/compliance.md; a vigia só monitora, não clipa)
+# idioma: pt (padrão) | en | es — diferente de pt, a legenda do clipe sai traduzida para português (spec 008).
 # prioridade: alta | normal | baixa (ou um número). Com as vagas cheias (notebook: 2 lives), quem tem prioridade
 #   maior grava primeiro e toma a vaga de quem tem menor. Empate: quem tem mais espectadores.
 #
@@ -64,3 +65,9 @@ streamers:
     twitch: [paulinholokobr]
     permissao_clipar: verificar
     nota: "Adicionado em 18/11 a pedido do operador."
+
+  - nome: IShowSpeed
+    youtube: [UCWsDFcIhY2DBi3GB5uykGXA]          # @IShowSpeed (conferido 18/11/2026)
+    idioma: en                                     # live em inglês → legenda traduzida para pt-BR
+    permissao_clipar: verificar
+    nota: "Viajou à Nova Zelândia para jogar GTA 6 antes dos EUA. Live em inglês: o clipe sai com legenda traduzida (precisa de Ollama ou ANTHROPIC_API_KEY)."

@@ -177,7 +177,10 @@ def make_covers(clip: Path, meta: dict, plano: dict) -> dict:
 def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper_model: str = "small",
                  language: str | None = "pt", layout: str = "auto") -> dict:
     meta = read_meta(clip)
-    for k in ("decisao", "titulo", "aprovado_em", "decidido_ms", "erro", "aviso_legenda", "legenda_editada"):
+    if language is None:  # refazer: usa o idioma gravado no clipe
+        language = meta.get("idioma") or "pt"
+    for k in ("decisao", "titulo", "aprovado_em", "decidido_ms", "erro", "aviso_legenda", "legenda_editada",
+              "traducao", "aviso_traducao", "transcricao_original"):
         meta.pop(k, None)  # vertical refeito volta para a fila de aprovação
     meta.update({"streamer": label, "plataforma": platform, "origem": source_url, "estado": "renderizando"})
     write_meta(clip, meta)
@@ -191,6 +194,22 @@ def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper
             meta["aviso_legenda"] = str(e)[:300]
     else:
         meta["aviso_legenda"] = "faster-whisper não instalado: clipe sem legenda"
+    lang = (language or "pt").lower()[:2]
+    traduzir = lang != "pt" and bool(words)
+    if traduzir:  # spec 008: live em outro idioma → legenda em pt-BR
+        from clipper.postprocess import translate
+
+        meta["transcricao_original"] = " ".join(w.text for w in words)
+        tr = translate.translate_words(words, lang)
+        if tr:
+            words = tr
+            meta["traducao"] = {"de": lang, "via": translate.status()["via"]}
+            meta.pop("aviso_traducao", None)
+        else:
+            meta.pop("traducao", None)
+            meta["aviso_traducao"] = ("Legenda ficou no idioma original: nenhuma IA para traduzir. Instale o Ollama "
+                                      "(veja Sistema) ou configure ANTHROPIC_API_KEY.")
+    meta["idioma"] = lang
     t1 = time.time()
     duration, _ = probe_media(clip)
     from clipper.postprocess.viral import chat_texts
@@ -202,7 +221,8 @@ def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper
                  "transcricao_s": round(t1 - t0, 1), "curadoria": cur.to_meta(), "nota_viral": cur.nota,
                  "duracao_original_s": round(duration, 2)})
     plano = {"inicio": cur.start, "fim": cur.end, "gancho": cur.gancho, "subtitulo": cur.subtitulo, "layout": layout,
-             "emojis": style.emojis, "pausas": style.tirar_pausas, "legenda": style.legenda, "chat": style.chat}
+             "emojis": style.emojis, "pausas": style.tirar_pausas, "chat": style.chat,
+             "legenda": True if lang != "pt" else style.legenda}  # outro idioma: legenda sempre
     out = _render(clip, meta, words, plano)
     if cur.post and out.get("estado") == "pronto":
         out["descricao"] = f"{cur.post}\n\n{out.get('descricao', '')}"

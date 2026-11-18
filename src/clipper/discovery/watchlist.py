@@ -38,6 +38,7 @@ class WatchEntry:
     permissao_clipar: str = "verificar"
     nota: str = ""
     prioridade: int = 0   # maior grava primeiro quando as vagas de live acabam (notebook: 2)
+    idioma: str = "pt"    # idioma falado na live; diferente de pt → legenda traduzida para pt-BR (spec 008)
 
     def channels(self) -> list[tuple[str, str]]:
         return ([("youtube", c) for c in self.youtube] + [("twitch", c.lower()) for c in self.twitch]
@@ -62,6 +63,14 @@ def _prio(v: object) -> int:
         return 0
 
 
+IDIOMAS = {"pt": "Português", "en": "Inglês", "es": "Espanhol"}
+
+
+def norm_idioma(v: object) -> str:
+    t = str(v or "pt").strip().lower()[:2]
+    return t if t in IDIOMAS else "pt"
+
+
 def load_watchlist(path: str | Path) -> list[WatchEntry]:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     out = []
@@ -77,6 +86,7 @@ def load_watchlist(path: str | Path) -> list[WatchEntry]:
             permissao_clipar=perm,
             nota=str(raw.get("nota") or ""),
             prioridade=_prio(raw.get("prioridade")),
+            idioma=norm_idioma(raw.get("idioma")),
         ))
     return out
 
