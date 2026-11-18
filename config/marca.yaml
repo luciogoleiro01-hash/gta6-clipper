@@ -2,6 +2,7 @@
 # Cores em #RRGGBB. Apague uma linha para voltar ao padrão. Depois de mudar, refaça o vertical na revisão.
 
 # --- Legenda ---
+legenda: true                  # false = cortes sem legenda (dá para ligar/desligar em cada corte na revisão)
 legenda_fonte: auto            # auto = Pricedown (pasta fonts) se existir, senão Impact. Ou o nome de uma fonte.
 legenda_tamanho: 86
 legenda_cor: "#FFE600"         # amarelo dos cortes

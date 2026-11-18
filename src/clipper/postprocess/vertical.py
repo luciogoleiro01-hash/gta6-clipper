@@ -429,6 +429,7 @@ class RenderPlan:
     emojis: bool | None = None       # None = o que diz a marca
     cut_pauses: bool | None = None
     track: bool | None = None
+    captions: bool | None = None     # None = o que diz a marca (legenda: true/false)
     watermark: str | None = None
     fps: int = 30
 
@@ -460,6 +461,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     emojis_on = style.emojis if plan.emojis is None else plan.emojis
     pauses_on = style.tirar_pausas if plan.cut_pauses is None else plan.cut_pauses
     track_on = style.acompanhar_rosto if plan.track is None else plan.track
+    captions_on = style.legenda if plan.captions is None else plan.captions
     workdir = out.parent
     workdir.mkdir(parents=True, exist_ok=True)
     src = src.resolve()
@@ -532,8 +534,9 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     font_name, fontsdir, font_desc = _resolve_font(style)
     caption_y = {"stack": TOP_H - 14, "follow": 1400, "center": 1400}.get(layout, VIDEO_Y + VIDEO_H + 250)
     ass_name = None
-    if words or (plan.hook and style.gancho):
-        ass_name = write_karaoke(out.with_suffix(".ass"), words, style, font_name, caption_y,
+    shown = words if captions_on else []
+    if shown or (plan.hook and style.gancho):
+        ass_name = write_karaoke(out.with_suffix(".ass"), shown, style, font_name, caption_y,
                                  hook=plan.hook, duration=final_dur).name
         out.with_suffix(".fonte.txt").write_text(font_desc, encoding="utf-8")
 
@@ -580,6 +583,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     out.with_suffix(".layout.txt").write_text(layout, encoding="utf-8")
     return {"layout": layout, "inicio_s": round(start, 2), "fim_s": round(end, 2), "duracao_s": round(final_dur, 2),
             "acompanhou_rosto": tracked, "emojis": [c.code for c in cues], "pausas_cortadas": len(segs) - 1,
+            "legenda": bool(captions_on and words),
             "fonte_legenda": font_desc, "avisos_marca": list(style.avisos)}
 
 

@@ -19,6 +19,7 @@ _HEX = re.compile(r"^#?([0-9a-fA-F]{6})$")
 @dataclass(frozen=True)
 class Style:
     # legenda
+    legenda: bool = True                   # false = corte sem legenda (gancho e emojis continuam, se ligados)
     legenda_fonte: str = "auto"            # "auto" = Pricedown em fonts/ se houver, senão Impact
     legenda_tamanho: int = 86
     legenda_cor: str = "#FFE600"           # amarelo dos cortes

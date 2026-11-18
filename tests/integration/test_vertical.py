@@ -213,3 +213,25 @@ def test_both_versions_rendered(tmp_path: Path) -> None:
     assert variant_path(src, "blur").exists() and variant_path(src, "principal").exists()
     v = next(s for s in _probe(variant_path(src, "blur"))["streams"] if s["codec_type"] == "video")
     assert (v["width"], v["height"]) == (1080, 1920)
+
+
+def test_caption_can_be_turned_off_keeping_hook(tmp_path: Path) -> None:
+    from clipper.postprocess.captions import W_
+    from clipper.postprocess.job import apply_edits, read_meta, write_meta
+    from clipper.postprocess.style import Style
+    from clipper.postprocess.vertical import RenderPlan, render_plan
+
+    src = _clip(tmp_path / "n.mp4", 3)
+    words = [W_(0.5, 1.0, "olha"), W_(1.0, 1.6, "isso")]
+    info = render_plan(src, tmp_path / "n_vertical.mp4", RenderPlan(
+        credit="@Fulano · Twitch", words=words, hook="sem legenda", layout="blur", style=Style(), captions=False))
+    ass = (tmp_path / "n_vertical.ass").read_text(encoding="utf-8")
+    assert info["legenda"] is False and "SEM LEGENDA" in ass and ",Corte,," not in ass
+    write_meta(src, {"estado": "pronto", "streamer": "Cross", "plataforma": "youtube", "credito": "@Cross · YouTube",
+                     "duracao_original_s": 3.0, "palavras": [[0.5, 1.0, "olha"]],
+                     "plano": {"inicio": 0.0, "fim": 3.0, "gancho": "", "layout": "blur", "emojis": False,
+                               "pausas": False}})
+    m = apply_edits(src, {"legenda": False})
+    assert m["plano"]["legenda"] is False and read_meta(src)["render"]["legenda"] is False
+    m = apply_edits(src, {"legenda": True})
+    assert m["render"]["legenda"] is True

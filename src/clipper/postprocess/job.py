@@ -86,7 +86,8 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
     def run(out: Path, layout: str) -> dict:
         return render_plan(clip, out, RenderPlan(
             credit=credito, words=words, start=plano["inicio"], end=plano["fim"], hook=plano.get("gancho") or None,
-            layout=layout, style=style, emojis=plano.get("emojis"), cut_pauses=plano.get("pausas")))
+            layout=layout, style=style, emojis=plano.get("emojis"), cut_pauses=plano.get("pausas"),
+            captions=plano.get("legenda")))
 
     primary_layout = "blur" if style.versoes == "desfocado" else plano.get("layout", "auto")
     vertical = variant_path(clip, "principal")
@@ -147,7 +148,7 @@ def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper
                  "transcricao_s": round(t1 - t0, 1), "curadoria": cur.to_meta(), "nota_viral": cur.nota,
                  "duracao_original_s": round(duration, 2)})
     plano = {"inicio": cur.start, "fim": cur.end, "gancho": cur.gancho, "layout": layout,
-             "emojis": style.emojis, "pausas": style.tirar_pausas}
+             "emojis": style.emojis, "pausas": style.tirar_pausas, "legenda": style.legenda}
     out = _render(clip, meta, words, plano)
     if cur.post and out.get("estado") == "pronto":
         out["descricao"] = f"{cur.post}\n\n{out.get('descricao', '')}"
@@ -184,7 +185,7 @@ def apply_edits(clip: Path, edits: dict) -> dict:
         plano["gancho"] = str(edits["gancho"]).strip()[:80]
     if edits.get("layout") in LAYOUTS:
         plano["layout"] = edits["layout"]
-    for k in ("emojis", "pausas"):
+    for k in ("emojis", "pausas", "legenda"):
         if k in edits and isinstance(edits[k], bool):
             plano[k] = edits[k]
     meta.update({"estado": "renderizando"})

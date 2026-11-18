@@ -45,6 +45,7 @@ class ClipEdit(BaseModel):
     layout: str | None = None
     emojis: bool | None = None
     pausas: bool | None = None
+    legenda: bool | None = None
 
 
 def _run_edit(mp4: Path, edits: dict) -> None:
@@ -298,7 +299,8 @@ function editor(c,i){
     <input id="gan${i}" value="${esc(p.gancho)}" maxlength="80">
     <label>Layout</label>
     <select id="lay${i}">${lay.map(l=>`<option value="${l}" ${l===(p.layout||'auto')?'selected':''}>${nomes[l]}</option>`).join('')}</select>
-    <div class="check"><label><input type="checkbox" id="emo${i}" ${p.emojis!==false?'checked':''}>emojis</label>
+    <div class="check"><label><input type="checkbox" id="lgd${i}" ${p.legenda!==false?'checked':''}>legenda</label>
+      <label><input type="checkbox" id="emo${i}" ${p.emojis!==false?'checked':''}>emojis</label>
       <label><input type="checkbox" id="pau${i}" ${p.pausas?'checked':''}>tirar pausas</label></div>
     <label>Legenda (uma frase por linha; mesmo número de linhas mantém os tempos)</label>
     <textarea id="leg${i}">${esc(linhas)}</textarea>
@@ -383,6 +385,7 @@ async function refazer(i){
   if(g('gan').value!==(p.gancho||'')) body.gancho=g('gan').value;
   if(g('lay').value!==(p.layout||'auto')) body.layout=g('lay').value;
   if(g('emo').checked!==(p.emojis!==false)) body.emojis=g('emo').checked;
+  if(g('lgd').checked!==(p.legenda!==false)) body.legenda=g('lgd').checked;
   if(g('pau').checked!==!!p.pausas) body.pausas=g('pau').checked;
   const orig=(c.legenda_blocos||[]).map(b=>b[2]).join('\n');
   if(g('leg').value!==orig) body.linhas=g('leg').value.split('\n');
