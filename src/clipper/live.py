@@ -383,15 +383,18 @@ class LiveSession:
                         self.echo(f"AVISO vigia: {e}")
                 now_ms = int(time.time() * 1000)
                 for key, rec in list(self.recorders.items()):
-                    new = await asyncio.to_thread(rec.poll)
-                    sig = self.signals.get(key)
-                    if sig is None:
-                        continue
-                    if new:
-                        await asyncio.to_thread(sig.add_segments, new)
-                    cand = sig.tick(now_ms)
-                    if cand:
-                        self._on_candidate(key, cand)
+                    try:  # um erro numa live não pode derrubar as outras
+                        new = await asyncio.to_thread(rec.poll)
+                        sig = self.signals.get(key)
+                        if sig is None:
+                            continue
+                        if new:
+                            await asyncio.to_thread(sig.add_segments, new)
+                        cand = sig.tick(now_ms)
+                        if cand:
+                            self._on_candidate(key, cand)
+                    except Exception as e:  # noqa: BLE001
+                        self.echo(f"AVISO {getattr(rec, 'label', key)}: {e} (continuando)")
                 self._process_pending()
                 shape = "|".join(f"{k}:{r.state}" for k, r in self.recorders.items())
                 if now - last_screen >= 30 or shape != last_shape:

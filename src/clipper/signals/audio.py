@@ -19,7 +19,7 @@ def segment_loudness(path: Path) -> float | None:
         r = subprocess.run([ffmpeg_path(), "-hide_banner", "-nostats", "-i", str(path), "-vn",
                             "-af", "volumedetect", "-f", "null", "-"],
                            capture_output=True, text=True, timeout=20, creationflags=_NO_WINDOW)
-    except (subprocess.TimeoutExpired, OSError):
+    except (subprocess.TimeoutExpired, OSError, ValueError):
         return None
     m = _MEAN.search(r.stderr)
     if not m or m.group(1) == "-inf":

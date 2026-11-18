@@ -8,6 +8,7 @@ no momento em que a primeira linha aparece; o erro fica em torno de ±0,5 s, suf
 from __future__ import annotations
 
 import csv
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,9 @@ class Segment:
     path: Path
     start_ms: int  # horário real (UTC ms)
     end_ms: int
+
+
+_SEG_NAME = re.compile(r"^seg_\d+\.ts$")
 
 
 class SegmentBuffer:
@@ -34,12 +38,27 @@ class SegmentBuffer:
         if not self.list_file.exists():
             return []
         now_ms = now_ms if now_ms is not None else int(time.time() * 1000)
-        with self.list_file.open(newline="", encoding="utf-8", errors="replace") as f:
-            rows = [r for r in csv.reader(f) if len(r) >= 3]
+        try:
+            raw = self.list_file.read_bytes()
+        except OSError:
+            return []
+        # O ffmpeg escreve o list.csv enquanto lemos. No Windows a leitura pode pegar a última linha pela metade ou
+        # uma área ainda não escrita (bytes nulos). Só consumimos linhas completas e limpas; o resto fica para a
+        # próxima leitura (antes, um nome com \x00 derrubava o modo ao vivo inteiro).
+        lines = raw.split(b"\n")[:-1]  # o que vem depois do último \n ainda está sendo escrito
+        complete: list[str] = []
+        for ln in lines:
+            if b"\x00" in ln:
+                break
+            complete.append(ln.decode("utf-8", errors="replace").rstrip("\r"))
+        rows = list(csv.reader(complete))
         new_rows = rows[self._read_lines:]
         self._read_lines = len(rows)
         out = []
-        for name, start, end in (r[:3] for r in new_rows):
+        for r in new_rows:
+            if len(r) < 3 or not _SEG_NAME.match(r[0]):
+                continue
+            name, start, end = r[:3]
             try:
                 s, e = float(start), float(end)
             except ValueError:
