@@ -47,9 +47,9 @@ class Style:
     duracao_max: float = 60.0
     tirar_pausas: bool = False
     pausa_max: float = 1.2
-    limpar_audio: bool = True
+    limpar_audio: bool = False   # redução de ruído: desligada (piorava voz e jogo, 18/11)
     # versões de cada corte: ambas (câmera em cima + fundo desfocado) | camera | desfocado
-    versoes: str = "ambas"
+    versoes: str = "desfocado"   # padrão do operador desde 18/11
     # marca d'água (o .env MARCA_DAGUA, se existir, tem prioridade)
     marca_dagua: str = "@grandtheftclipsBR"
     avisos: tuple[str, ...] = field(default=(), compare=False)

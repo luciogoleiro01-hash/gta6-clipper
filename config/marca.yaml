@@ -33,10 +33,10 @@ duracao_min: 30                # de 30 a 60 s: termina quando a reação acaba (
 duracao_max: 60
 tirar_pausas: false            # corta silêncios longos (em gameplay, silêncio com ação também é conteúdo)
 pausa_max: 1.2                 # segundos de silêncio a partir dos quais corta
-limpar_audio: true             # redução leve de ruído
+limpar_audio: false            # redução de ruído (desligada: deixava a voz e o jogo abafados)
 
 # --- Versões de cada corte ---
-versoes: ambas                 # ambas = câmera em cima E jogo inteiro com fundo desfocado | camera | desfocado
+versoes: desfocado             # padrão: jogo inteiro com fundo desfocado | camera | ambas
 
 # --- Marca d'água (o MARCA_DAGUA do .env tem prioridade) ---
 marca_dagua: "@grandtheftclipsBR"

@@ -89,7 +89,8 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
             layout=layout, style=style, emojis=plano.get("emojis"), cut_pauses=plano.get("pausas"),
             captions=plano.get("legenda")))
 
-    primary_layout = "blur" if style.versoes == "desfocado" else plano.get("layout", "auto")
+    escolhido = plano.get("layout", "auto")  # escolha do editor vale mais que o padrão da marca
+    primary_layout = "blur" if (style.versoes == "desfocado" and escolhido == "auto") else escolhido
     vertical = variant_path(clip, "principal")
     try:
         info = run(vertical, primary_layout)

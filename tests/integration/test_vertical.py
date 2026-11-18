@@ -200,8 +200,12 @@ def test_caption_font_found_in_project_fonts(tmp_path: Path, monkeypatch: pytest
     assert "Style: Corte,DejaVu Sans," in (tmp_path / "f_vertical.ass").read_text(encoding="utf-8")
 
 
-def test_both_versions_rendered(tmp_path: Path) -> None:
+def test_both_versions_rendered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from clipper.postprocess.job import apply_edits, variant_path, write_meta
+
+    marca = tmp_path / "marca.yaml"
+    marca.write_text("versoes: ambas\n", encoding="utf-8")   # o padrão agora é só o fundo desfocado
+    monkeypatch.setenv("MARCA_ARQUIVO", str(marca))
 
     src = _clip(tmp_path / "b.mp4", 3)
     write_meta(src, {"estado": "pronto", "streamer": "Cross", "plataforma": "youtube", "credito": "@Cross · YouTube",
@@ -251,3 +255,14 @@ def test_timed_caption_blocks_from_editor(tmp_path: Path) -> None:
     assert [w[2] for w in ws] == ["olha", "isso", "não", "acredito", "fim"]   # ordenado pelo tempo
     assert ws[0][0] == 0.5 and abs(ws[3][1] - 3.0) < 1e-6 and ws[4][1] <= 4.0  # fim limitado ao trecho
     assert [b[2] for b in m["legenda_blocos"]][0].startswith("olha")
+
+
+def test_blur_watermark_on_video_and_two_pass_loudness(tmp_path: Path) -> None:
+    """18/11: no fundo desfocado a marca fica em cima do vídeo do jogo; volume com ganho fixo (sem "respirar")."""
+    from clipper.postprocess.vertical import VIDEO_Y, WATERMARK_Y, loudnorm_filter, watermark_y
+
+    assert watermark_y("blur") == VIDEO_Y + 22 and watermark_y("stack") == WATERMARK_Y
+    src = _clip(tmp_path / "l.mp4", 3)
+    f = loudnorm_filter(src, 0.0, 3.0)
+    assert f.startswith("loudnorm=I=-14") and ("linear=true" in f or f == "loudnorm=I=-14:TP=-1.5:LRA=11")
+    assert loudnorm_filter(tmp_path / "nao_existe.mp4", 0, 3) == "loudnorm=I=-14:TP=-1.5:LRA=11"

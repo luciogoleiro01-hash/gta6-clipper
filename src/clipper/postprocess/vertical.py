@@ -364,14 +364,19 @@ def _graph_layout(layout: str, cam: Box | None, src_w: int, src_h: int, avoid: B
             f"[b]scale={W}:-2[fg];[bg][fg]overlay=0:{VIDEO_Y}[v0]")
 
 
-def _graph_text(credit_file: str, font: str | None, watermark_file: str | None) -> str:
+def watermark_y(layout: str) -> int:
+    """Fundo desfocado: a marca fica em cima do vídeo do jogo (não na faixa borrada). Demais: abaixo do crédito."""
+    return VIDEO_Y + 22 if layout == "blur" else WATERMARK_Y
+
+
+def _graph_text(credit_file: str, font: str | None, watermark_file: str | None, mark_y: int = WATERMARK_Y) -> str:
     fontopt = f":fontfile='{_ff_escape(font)}'" if font else ""
     chain = (f";[v0]drawtext=textfile='{credit_file}'{fontopt}:fontsize={CREDIT_SIZE}:fontcolor=white@0.9:"
              f"borderw=3:bordercolor=black@0.6:shadowx=2:shadowy=2:shadowcolor=black@0.5:"
              f"x=(w-tw)/2:y={CREDIT_Y}")
     if watermark_file:
         chain += (f",drawtext=textfile='{watermark_file}'{fontopt}:fontsize={WATERMARK_SIZE}:"
-                  f"fontcolor=white@0.35:borderw=1:bordercolor=black@0.2:x=(w-tw)/2:y={WATERMARK_Y}")
+                  f"fontcolor=white@0.35:borderw=1:bordercolor=black@0.2:x=(w-tw)/2:y={mark_y}")
     return chain + "[v1]"
 
 
@@ -414,6 +419,32 @@ def probe_media(src: Path) -> tuple[float, bool]:
     m = _re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr)
     dur = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
     return dur, "Audio:" in r.stderr
+
+
+def loudnorm_filter(src: Path, start: float, dur: float) -> str:
+    """Volume no padrão das redes (-14 LUFS) sem o som "respirar".
+
+    O loudnorm numa passada só ajusta o ganho o tempo todo (sobe na fala baixa, desce no grito), e isso piorou o
+    áudio dos cortes (18/11). Aqui medimos o trecho primeiro (só o áudio, rápido) e aplicamos um ganho fixo
+    (`linear=true`), como numa edição manual. Se a medição falhar, cai no modo de uma passada.
+    """
+    import json as _json
+    import re as _re
+
+    base = "loudnorm=I=-14:TP=-1.5:LRA=11"
+    try:
+        r = subprocess.run([ffmpeg_path(), "-hide_banner", "-nostats", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}",
+                            "-i", str(src), "-vn", "-af", f"{base}:print_format=json", "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=120, creationflags=_NO_WINDOW)
+        m = _re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr)
+        d = _json.loads(m.group(0)) if m else None
+        if not d or not all(_re.fullmatch(r"-?[\d.]+", str(d.get(k, ""))) for k in
+                            ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")):
+            return base
+        return (f"{base}:measured_I={d['input_i']}:measured_TP={d['input_tp']}:measured_LRA={d['input_lra']}:"
+                f"measured_thresh={d['input_thresh']}:offset={d['target_offset']}:linear=true")
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        return base
 
 
 @dataclass
@@ -554,7 +585,8 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     if cutting:
         pre += f",select='{cleanup.select_expr(segs)}',setpts=N/{plan.fps}/TB"
     graph = (_graph_layout(layout, cam, src_w, src_h, area, pre=pre + ",", cam_cmd=cam_cmd)
-             + _graph_text(credit_file.name, find_font(), mark_name) + _graph_subs(ass_name, fontsdir))
+             + _graph_text(credit_file.name, find_font(), mark_name, watermark_y(layout))
+             + _graph_subs(ass_name, fontsdir))
     last = "v2"
     inputs: list[str] = []
     for k, c in enumerate(cues):
@@ -571,8 +603,8 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
         af = f"aselect='{cleanup.select_expr(segs)}',asetpts=N/SR/TB," if cutting else ""
         if style.limpar_audio:
             af += "afftdn=nf=-25,"
-        graph += f";[0:a]{af}loudnorm=I=-14:TP=-1.5:LRA=11[a]"
-        audio = ["-map", "[a]", "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+        graph += f";[0:a]{af}{loudnorm_filter(src, start, dur)}[a]"
+        audio = ["-map", "[a]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y",
            "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), *inputs,
            "-filter_complex", graph, "-map", "[v]", *audio, "-r", str(plan.fps),
