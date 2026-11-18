@@ -26,7 +26,7 @@ def _make(data: Path, name: str, estado: str = "pronto") -> Path:
 def test_list_approve_once_and_files(tmp_path: Path) -> None:
     mp4 = _make(tmp_path, "Cross_YouTube_063000_auto")
     c = TestClient(create_app(tmp_path))
-    assert "Aprovar clipes" in c.get("/").text
+    assert "GTA6 <span>Clipper</span>" in c.get("/").text
     clips = c.get("/api/clips").json()
     assert [x["id"] for x in clips] == ["2026-11-18/Cross_YouTube_063000_auto"]
     assert c.get(f"/media/{clips[0]['id']}?tipo=vertical").content == b"vertical"

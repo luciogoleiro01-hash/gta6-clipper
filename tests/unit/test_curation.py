@@ -116,3 +116,23 @@ def test_llm_four_scores_blended(monkeypatch: pytest.MonkeyPatch) -> None:
     assert c.fonte == "ollama" and c.titulo == "Easter egg do Mickey" and c.tipo_gancho == "pergunta"
     assert c.relevancia == 90 and c.nota == sum(c.notas.values()) and c.notas["gancho"] >= 14
     assert c.to_meta()["notas"]["valor"] == c.notas["valor"]
+
+
+def test_window_grows_with_continuous_story_and_stays_short_for_isolated_reaction() -> None:
+    story: list[W_] = []
+    t = 2.0
+    for frase in ["a gente pegou o carro", "aí a polícia veio atrás", "eu falei corre corre", "olha isso aqui mano",
+                  "entrei na rua errada", "tinha um caminhão parado", "a viatura colou do lado", "eu virei tudo",
+                  "subi na calçada", "olha a ponte ali", "vai bater vai bater", "não não não!"]:
+        for p in frase.split():
+            story.append(W_(t, t + 0.3, p))
+            t += 0.4
+        story[-1] = W_(story[-1].start, story[-1].end, story[-1].text + ".")
+        t += 0.6  # pausa curta entre frases: conversa contínua
+    peak = story[-1].end - 3.5  # o pico do chat cai logo antes do fim da reação
+    s, e, notes = smart_window(story, 70.0, peak=peak, min_dur=30, max_dur=60)
+    assert any("contexto" in n for n in notes) and s < peak - 16  # voltou frases na história contínua
+    assert 30 - 1e-6 <= e - s <= 60
+    curta = [W_(44.0, 44.3, "caraca"), W_(44.3, 44.6, "mano!")]
+    s2, e2, _ = smart_window(curta, 70.0, peak=40.0, min_dur=30, max_dur=60)
+    assert abs((e2 - s2) - 30.0) < 0.01                           # reação solta: o mínimo de 30 s

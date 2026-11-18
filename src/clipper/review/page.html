@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTA6 Clipper — revisão</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --noite:#15122E; --painel:#221D45; --painel2:#2E2858; --linha:#3B3470;
+  --texto:#F1EDFF; --suave:#A7A1C9; --fraco:#7C76A3;
+  --magenta:#FF3D8B; --laranja:#FFB547; --legenda:#FFE600; --ok:#3DDC97; --perigo:#FF5A6E;
+  --r1:6px; --r2:12px; --r3:18px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--noite);color:var(--texto);font:400 14px/1.45 "Archivo",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--laranja);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* topo */
+.topo{display:flex;align-items:center;gap:20px;padding:12px 20px;border-bottom:1px solid var(--linha)}
+.marca{font-weight:850;font-stretch:72%;font-size:22px;letter-spacing:.2px}
+.marca span{background:linear-gradient(90deg,var(--magenta),var(--laranja));-webkit-background-clip:text;background-clip:text;color:transparent}
+.resumo{color:var(--suave)}
+.resumo b{color:var(--texto);font-weight:700}
+.atalhos{margin-left:auto;color:var(--fraco);font-size:12px}
+.atalhos kbd{font:inherit;font-weight:700;color:var(--suave);border:1px solid var(--linha);border-radius:4px;padding:0 5px}
+
+/* três colunas */
+.area{display:grid;grid-template-columns:300px minmax(380px,1fr) 400px;min-height:0}
+
+/* fila */
+.fila{border-right:1px solid var(--linha);overflow:auto;padding:10px}
+.item{display:grid;grid-template-columns:62px 1fr;gap:10px;width:100%;text-align:left;background:none;border:0;
+  border-radius:var(--r2);padding:8px;margin-bottom:4px}
+.item:hover{background:var(--painel)}
+.item.sel{background:var(--painel2)}
+.mini{width:62px;aspect-ratio:9/16;border-radius:var(--r1);background:#000 center/cover no-repeat;position:relative}
+.mini .n{position:absolute;left:4px;top:4px;min-width:26px;padding:1px 5px;border-radius:99px;font-weight:800;
+  font-stretch:80%;font-size:13px;color:#15122E;text-align:center}
+.mini .d{position:absolute;right:3px;bottom:3px;font-size:11px;background:rgba(21,18,46,.8);padding:0 4px;border-radius:4px}
+.item h3{margin:2px 0 3px;font-size:14px;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden}
+.item p{margin:0;color:var(--suave);font-size:12px}
+.item .estado{color:var(--laranja)}
+.item .erro{color:var(--perigo)}
+.vazio{color:var(--suave);padding:30px 14px}
+
+/* palco */
+.palco{display:flex;flex-direction:column;align-items:center;padding:16px 20px;min-height:0;overflow:auto}
+.versoes{display:inline-flex;background:var(--painel);border-radius:99px;padding:3px;margin-bottom:12px}
+.versoes button{border:0;background:none;color:var(--suave);padding:6px 14px;border-radius:99px;font-weight:600}
+.versoes button.on{background:var(--texto);color:var(--noite)}
+.player{height:min(64vh,720px);aspect-ratio:9/16;background:#000;border-radius:var(--r3);overflow:hidden}
+.player video{width:100%;height:100%;display:block;background:#000}
+.gerando{height:min(64vh,720px);aspect-ratio:9/16;border-radius:var(--r3);background:var(--painel);display:grid;
+  place-items:center;text-align:center;padding:24px;color:var(--suave)}
+.gerando b{display:block;color:var(--texto);font-size:16px;margin-bottom:6px}
+.barra-acao{width:min(100%,560px);margin-top:14px}
+.barra-acao label{display:block;color:var(--suave);font-size:12px;margin-bottom:4px}
+.titulo-post{display:grid;grid-template-columns:1fr;gap:6px}
+.campo{width:100%;background:var(--painel);border:1px solid var(--linha);border-radius:var(--r1);padding:8px 10px}
+.botoes{display:flex;gap:8px;margin-top:10px}
+.btn{border:0;border-radius:var(--r2);padding:11px 16px;font-weight:700}
+.btn-aprovar{flex:1;background:var(--ok);color:#0c2a1e}
+.btn-duas{background:var(--painel2);color:var(--texto)}
+.btn-descartar{background:none;border:1px solid var(--linha);color:var(--suave)}
+.btn-descartar:hover{border-color:var(--perigo);color:var(--perigo)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* painel */
+.painel{border-left:1px solid var(--linha);display:flex;flex-direction:column;min-height:0}
+.abas{display:flex;gap:4px;padding:10px 14px 0;border-bottom:1px solid var(--linha)}
+.abas button{background:none;border:0;padding:9px 12px;color:var(--suave);font-weight:600;border-bottom:2px solid transparent}
+.abas button.on{color:var(--texto);border-bottom-color:var(--laranja)}
+.conteudo{flex:1;overflow:auto;padding:16px}
+.cab h2{margin:0;font-size:20px;font-weight:800;font-stretch:85%;line-height:1.2}
+.cab p{margin:4px 0 0;color:var(--suave);font-size:13px}
+
+.nota{display:flex;gap:16px;align-items:center;margin:16px 0 6px}
+.anel{--p:0;width:92px;height:92px;flex:0 0 92px;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(var(--magenta),var(--laranja) calc(var(--p)*1%),var(--painel2) 0)}
+.anel b{width:76px;height:76px;border-radius:50%;background:var(--noite);display:grid;place-items:center;
+  font-size:34px;font-weight:850;font-stretch:70%}
+.nota h3{margin:0;font-size:15px}
+.nota p{margin:2px 0 0;color:var(--suave);font-size:13px}
+.dims{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;margin:18px 0}
+.dim .t{display:flex;justify-content:space-between;font-size:13px;color:var(--suave)}
+.dim .t b{color:var(--texto)}
+.dim .b{height:6px;border-radius:3px;background:var(--painel2);margin-top:6px;overflow:hidden}
+.dim .b i{display:block;height:100%;background:var(--texto);border-radius:3px}
+.motivos{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px;padding:0;list-style:none}
+.motivos li{background:var(--painel);border-radius:99px;padding:3px 10px;font-size:12px;color:var(--suave)}
+.trans{background:var(--painel);border-radius:var(--r2);padding:12px 14px}
+.trans h4{margin:0 0 6px;font-size:13px}
+.trans p{margin:0;color:#DCD7F5;line-height:1.6;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.trans.aberta p{display:block}
+.link{background:none;border:0;color:var(--laranja);padding:0;margin-top:6px;font-weight:600}
+
+/* legenda com tempo */
+.dica{color:var(--suave);font-size:12px;margin:0 0 10px}
+.lr{display:grid;grid-template-columns:58px 54px 54px 1fr 26px;gap:5px;align-items:center;padding:4px;border-radius:var(--r1)}
+.lr.on{background:var(--painel2)}
+.lr input{width:100%;background:var(--painel);border:1px solid var(--linha);border-radius:5px;padding:5px 6px;font-size:13px}
+.lr .tx{color:var(--legenda);font-weight:700;text-transform:uppercase}
+.tm{background:none;border:0;color:var(--laranja);font-weight:700;padding:4px 0;text-align:left}
+.x{background:none;border:0;color:var(--fraco);font-size:16px}
+.x:hover{color:var(--perigo)}
+.cols{display:grid;grid-template-columns:58px 54px 54px 1fr 26px;gap:5px;padding:0 4px 4px;color:var(--fraco);font-size:11px}
+.add{margin-top:8px;width:100%;background:none;border:1px dashed var(--linha);border-radius:var(--r1);padding:7px;color:var(--suave)}
+
+/* ajustes */
+.grupo{margin-bottom:18px}
+.grupo>label,.grupo>span{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.linha2{display:grid;grid-template-columns:1fr auto 1fr auto;gap:6px;align-items:center}
+.agora{background:var(--painel2);border:0;border-radius:var(--r1);padding:7px 9px;color:var(--suave);font-size:12px}
+.chaves{display:flex;flex-wrap:wrap;gap:8px}
+.chave{display:flex;align-items:center;gap:6px;background:var(--painel);border-radius:99px;padding:6px 12px;font-size:13px}
+.chave input{accent-color:var(--laranja)}
+.rodape{border-top:1px solid var(--linha);padding:12px 16px;display:flex;gap:10px;align-items:center}
+.rodape span{color:var(--suave);font-size:12px;flex:1}
+.btn-refazer{background:linear-gradient(90deg,var(--magenta),var(--laranja));color:#1b0f22}
+
+@media (max-width:1100px){
+  body{overflow:auto}
+  .area{grid-template-columns:1fr}
+  .fila{border-right:0;border-bottom:1px solid var(--linha);display:flex;overflow-x:auto;gap:6px}
+  .item{min-width:240px}
+  .painel{border-left:0;border-top:1px solid var(--linha)}
+}
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="marca">GTA6 <span>Clipper</span></div>
+  <div class="resumo" id="resumo"></div>
+  <div class="atalhos"><kbd>J</kbd>/<kbd>K</kbd> próximo e anterior, <kbd>A</kbd> aprovar, <kbd>D</kbd> descartar,
+    <kbd>Espaço</kbd> play</div>
+</header>
+<div class="area">
+  <nav class="fila" id="fila" aria-label="Cortes na fila"></nav>
+  <main class="palco" id="palco"></main>
+  <aside class="painel">
+    <div class="abas" role="tablist">
+      <button role="tab" data-aba="analise" class="on">Análise</button>
+      <button role="tab" data-aba="legenda">Legenda</button>
+      <button role="tab" data-aba="ajustes">Ajustes</button>
+    </div>
+    <div class="conteudo" id="conteudo"></div>
+    <div class="rodape" id="rodape" hidden>
+      <span id="mudancas">Nenhuma mudança</span>
+      <button class="btn btn-refazer" id="refazer" disabled>Refazer vídeo</button>
+    </div>
+  </aside>
+</div>
+<script>
+let clips=[], selId=null, aba='analise', versao={}, ultimaSel='';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const mmss=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const seg=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0')};
+const hora=ms=>new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const corNota=n=>n>=70?'var(--ok)':(n>=50?'var(--laranja)':'var(--perigo)');
+const NOMES={gancho:'Gancho',engajamento:'Engajamento',valor:'Valor',compartilhamento:'Compartilhamento'};
+const LAYOUTS={auto:'Automático',stack:'Câmera em cima, jogo embaixo',follow:'Tela cheia seguindo o rosto',
+  blur:'Jogo inteiro com fundo desfocado',center:'Centro da tela'};
+const atual=()=>clips.find(c=>c.id===selId);
+const titulo=c=>(c.curadoria||{}).titulo||(c.titulos||[])[0]||c.streamer||'Corte';
+const duracao=c=>{const p=c.plano;return p&&p.fim!=null?p.fim-p.inicio:(c.duracao_original_s||0)};
+const sig=c=>c?[c.id,c.estado,c.render_s,c.decisao].join('|'):'';
+
+async function carregar(){
+  let novos;
+  try{novos=await (await fetch('/api/clips')).json()}catch(e){return}
+  const mudouLista=novos.map(sig).join()!==clips.map(sig).join();
+  const antes=sig(atual());
+  clips=novos;
+  if(!atual()) selId=clips[0]?.id||null;
+  if(mudouLista) desenharFila();
+  const prontos=clips.filter(c=>c.estado==='pronto').length, fazendo=clips.length-prontos;
+  $('#resumo').innerHTML=clips.length?`<b>${prontos}</b> ${prontos===1?'pronto':'prontos'}${fazendo?`, <b>${fazendo}</b> gerando`:''}`:'';
+  const editando=document.activeElement&&['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName);
+  if(sig(atual())!==antes||ultimaSel!==selId){ if(!editando||ultimaSel!==selId) desenharTudo(); }
+}
+
+function desenharFila(){
+  const f=$('#fila');
+  if(!clips.length){f.innerHTML='<p class="vazio">Nenhum corte esperando. Eles aparecem aqui sozinhos assim que a live tiver um momento forte.</p>';return}
+  f.innerHTML=clips.map(c=>{
+    const n=c.nota_viral, pronto=c.estado==='pronto';
+    const estado=pronto?`${esc(c.streamer)}`:(c.estado==='erro'?'<span class="erro">Erro no vídeo</span>':'<span class="estado">Gerando vídeo…</span>');
+    return `<button class="item ${c.id===selId?'sel':''}" data-id="${esc(c.id)}">
+      <div class="mini" style="background-image:url('/thumb/${encodeURI(c.id)}?r=${c.render_s||0}')">
+        ${n!=null?`<span class="n" style="background:${corNota(n)}">${n}</span>`:''}
+        <span class="d">${mmss(duracao(c))}</span></div>
+      <div><h3>${esc(titulo(c))}</h3><p>${estado}</p><p>${c.inicio_ms?hora(c.inicio_ms):''}${c.gatilho==='manual'?', marcado por você':''}</p></div>
+    </button>`}).join('');
+  f.querySelectorAll('.item').forEach(b=>b.onclick=()=>selecionar(b.dataset.id));
+}
+function selecionar(id){selId=id;desenharFila();desenharTudo();document.querySelector('.item.sel')?.scrollIntoView({block:'nearest'})}
+
+function desenharTudo(){ultimaSel=selId;desenharPalco();desenharPainel()}
+
+function desenharPalco(){
+  const c=atual(), p=$('#palco');
+  if(!c){p.innerHTML='';return}
+  const pronto=c.estado==='pronto';
+  const vs=c.versoes||[{nome:'principal',rotulo:'Vertical'}];
+  const v=versao[c.id]||'principal';
+  const tabs=pronto&&vs.length>1?`<div class="versoes" role="group" aria-label="Versão">${vs.map(x=>
+    `<button data-v="${x.nome}" class="${x.nome===v?'on':''}">${esc(x.rotulo)}</button>`).join('')}</div>`:'';
+  const midia=pronto?`<div class="player"><video id="video" src="/media/${encodeURI(c.id)}?tipo=${v}&r=${c.render_s||0}" controls preload="metadata"></video></div>`
+    :(c.estado==='erro'?`<div class="gerando"><div><b>O vídeo deste corte falhou</b>${esc(c.erro||'')}<br><br>Mude algo em Ajustes e refaça, ou descarte.</div></div>`
+    :`<div class="gerando"><div><b>Gerando o vídeo</b>Transcrevendo a fala e montando as versões. No notebook leva alguns minutos; esta tela atualiza sozinha.</div></div>`);
+  const tit=(c.titulos||[]);
+  p.innerHTML=`${tabs}${midia}
+    <div class="barra-acao">
+      ${pronto?`<label for="titulo">Título do post</label>
+      <div class="titulo-post"><select class="campo" id="sugestoes">${tit.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
+      <input class="campo" id="titulo" value="${esc(tit[0]||'')}"></div>`:''}
+      <div class="botoes">
+        <button class="btn btn-descartar" id="descartar">Descartar</button>
+        ${pronto&&vs.length>1?`<button class="btn btn-duas" id="aprovar-duas">Aprovar as duas</button>`:''}
+        <button class="btn btn-aprovar" id="aprovar" ${pronto?'':'disabled'}>${pronto&&vs.length>1?'Aprovar esta versão':'Aprovar'}</button>
+      </div>
+    </div>`;
+  p.querySelectorAll('.versoes button').forEach(b=>b.onclick=()=>{versao[c.id]=b.dataset.v;desenharPalco()});
+  $('#sugestoes')&&($('#sugestoes').onchange=e=>$('#titulo').value=e.target.value);
+  $('#aprovar').onclick=()=>decidir('aprovar',versao[c.id]||'principal');
+  $('#aprovar-duas')&&($('#aprovar-duas').onclick=()=>decidir('aprovar','ambas'));
+  $('#descartar').onclick=()=>decidir('descartar');
+}
+
+document.querySelectorAll('.abas button').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;desenharPainel()});
+
+function desenharPainel(){
+  document.querySelectorAll('.abas button').forEach(b=>b.classList.toggle('on',b.dataset.aba===aba));
+  const c=atual(), el=$('#conteudo');
+  $('#rodape').hidden=!c||aba==='analise'||!['pronto','erro'].includes(c?.estado);
+  if(!c){el.innerHTML='';return}
+  if(aba==='analise') el.innerHTML=painelAnalise(c);
+  if(aba==='legenda') el.innerHTML=painelLegenda(c);
+  if(aba==='ajustes') el.innerHTML=painelAjustes(c);
+  el.querySelectorAll('[data-acao]').forEach(b=>b.onclick=ev=>acoes[b.dataset.acao](ev,b));
+  el.oninput=marcarMudancas; el.onchange=marcarMudancas; marcarMudancas();
+}
+
+function painelAnalise(c){
+  const cur=c.curadoria||{}, notas=cur.notas||{}, n=c.nota_viral, p=c.plano||{};
+  const quando=c.inicio_ms&&p.inicio!=null?`${hora(c.inicio_ms+p.inicio*1000)} até ${hora(c.inicio_ms+p.fim*1000)}, ${mmss(p.fim-p.inicio)} de corte`:'';
+  const sub=[cur.tipo_gancho?`Gancho de ${esc(cur.tipo_gancho)}`:null, cur.relevancia!=null?`${cur.relevancia}% de relevância`:null,
+    cur.fonte&&cur.fonte!=='regras'?`analisado por IA (${esc(cur.fonte)})`:'analisado por regras locais'].filter(Boolean).join(', ');
+  return `<div class="cab"><h2>${esc(titulo(c))}</h2><p>${esc(c.streamer)}${quando?`, ${quando}`:''}</p></div>
+    ${n!=null?`<div class="nota"><div class="anel" style="--p:${n}"><b>${n}</b></div>
+      <div><h3>Pontuação de viralidade</h3><p>${sub}</p></div></div>
+    <div class="dims">${Object.keys(NOMES).filter(k=>notas[k]!=null).map(k=>`<div class="dim">
+      <div class="t"><span>${NOMES[k]}</span><b>${notas[k]}/25</b></div><div class="b"><i style="width:${notas[k]*4}%"></i></div></div>`).join('')}</div>`
+      :'<p class="dica">A pontuação aparece quando o vídeo ficar pronto.</p>'}
+    ${(cur.motivos||[]).length?`<ul class="motivos">${cur.motivos.slice(0,6).map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}
+    ${c.transcricao?`<div class="trans" id="trans"><h4>Transcrição</h4><p>${esc(c.transcricao)}</p>
+      <button class="link" data-acao="verMais">Ver mais</button></div>`:''}`;
+}
+
+function linhaLeg(a,b,txt){
+  return `<div class="lr"><button class="tm" data-acao="irPara" title="Ir para este momento">${seg(a)}</button>
+    <input type="number" step="0.1" min="0" value="${a.toFixed(1)}" class="ia" aria-label="Início em segundos">
+    <input type="number" step="0.1" min="0" value="${b.toFixed(1)}" class="ib" aria-label="Fim em segundos">
+    <input class="tx" value="${esc(txt)}" aria-label="Texto"><button class="x" data-acao="apagar" title="Apagar linha">×</button></div>`;
+}
+function painelLegenda(c){
+  const ini0=(c.plano||{}).inicio||0;
+  const linhas=(c.legenda_blocos||[]).map(b=>linhaLeg(b[0]-ini0,b[1]-ini0,b[2])).join('');
+  return `<p class="dica">Os tempos são do vídeo vertical. Clique no tempo para ir até o momento; a linha que está na tela fica destacada.</p>
+    <div class="cols"><span>Tempo</span><span>Início</span><span>Fim</span><span>Texto</span><span></span></div>
+    <div id="linhas">${linhas||'<p class="dica">Este corte não tem fala transcrita. Adicione linhas se quiser legenda.</p>'}</div>
+    <button class="add" data-acao="adicionar">+ Adicionar linha no ponto atual do vídeo</button>`;
+}
+function painelAjustes(c){
+  const p=c.plano||{}, dur=c.duracao_original_s||'';
+  const chk=(id,on,txt)=>`<label class="chave"><input type="checkbox" id="${id}" ${on?'checked':''}>${txt}</label>`;
+  return `<div class="grupo"><span>Trecho do clipe gravado (${dur} s no total)</span>
+      <div class="linha2"><input class="campo" id="ini" type="number" step="0.1" min="0" value="${p.inicio??0}" aria-label="Início">
+      <button class="agora" data-acao="agora" data-alvo="ini">agora</button>
+      <input class="campo" id="fim" type="number" step="0.1" min="0" value="${p.fim??dur}" aria-label="Fim">
+      <button class="agora" data-acao="agora" data-alvo="fim">agora</button></div>
+      <button class="link" data-acao="original">Ver o clipe gravado inteiro</button></div>
+    <div class="grupo"><label for="gancho">Gancho dos primeiros segundos</label>
+      <input class="campo" id="gancho" maxlength="80" value="${esc(p.gancho)}" placeholder="Vazio para não mostrar"></div>
+    <div class="grupo"><label for="layout">Enquadramento</label>
+      <select class="campo" id="layout">${Object.entries(LAYOUTS).map(([k,v])=>`<option value="${k}" ${k===(p.layout||'auto')?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="grupo"><span>No vídeo</span><div class="chaves">
+      ${chk('o-legenda',p.legenda!==false,'Legenda')}${chk('o-emojis',p.emojis!==false,'Emojis')}${chk('o-pausas',!!p.pausas,'Tirar pausas')}</div></div>`;
+}
+
+const acoes={
+  verMais:(e,b)=>{const t=$('#trans');t.classList.toggle('aberta');b.textContent=t.classList.contains('aberta')?'Ver menos':'Ver mais'},
+  irPara:(e,b)=>{const v=$('#video');if(!v)return;v.currentTime=parseFloat(b.parentElement.querySelector('.ia').value)||0;v.play()},
+  apagar:(e,b)=>{b.parentElement.remove();marcarMudancas()},
+  adicionar:()=>{const v=$('#video'),t=v&&!v.dataset.orig?v.currentTime:0,box=$('#linhas');
+    if(box.querySelector('.dica'))box.innerHTML='';
+    box.insertAdjacentHTML('beforeend',linhaLeg(t,t+1.5,''));box.lastElementChild.querySelector('.tx').focus();marcarMudancas()},
+  agora:(e,b)=>{const v=$('#video'),c=atual();if(!v)return;const p=c.plano||{};
+    const t=v.dataset.orig?v.currentTime:(p.inicio||0)+v.currentTime;$('#'+b.dataset.alvo).value=t.toFixed(1);marcarMudancas()},
+  original:()=>{const v=$('#video'),c=atual();if(!v)return;v.dataset.orig='1';v.src=`/media/${encodeURI(c.id)}?tipo=original`;v.play()},
+};
+
+function lerLegenda(c){
+  const ini0=(c.plano||{}).inicio||0;
+  return [...document.querySelectorAll('#linhas .lr')].map(r=>[ini0+(parseFloat(r.querySelector('.ia').value)||0),
+    ini0+(parseFloat(r.querySelector('.ib').value)||0),r.querySelector('.tx').value.trim()]).filter(b=>b[2]);
+}
+function coletar(){
+  const c=atual(); if(!c) return {};
+  const p=c.plano||{}, body={};
+  if($('#linhas')){
+    const novos=lerLegenda(c), velhos=(c.legenda_blocos||[]);
+    const igual=novos.length===velhos.length&&novos.every((b,k)=>Math.abs(b[0]-velhos[k][0])<0.05&&Math.abs(b[1]-velhos[k][1])<0.05&&b[2]===velhos[k][2]);
+    if(!igual) body.blocos=novos;
+  }
+  if($('#ini')){
+    const ini=parseFloat($('#ini').value), fim=parseFloat($('#fim').value);
+    if(ini!==p.inicio) body.inicio=ini; if(fim!==p.fim) body.fim=fim;
+    if($('#gancho').value!==(p.gancho||'')) body.gancho=$('#gancho').value;
+    if($('#layout').value!==(p.layout||'auto')) body.layout=$('#layout').value;
+    if($('#o-legenda').checked!==(p.legenda!==false)) body.legenda=$('#o-legenda').checked;
+    if($('#o-emojis').checked!==(p.emojis!==false)) body.emojis=$('#o-emojis').checked;
+    if($('#o-pausas').checked!==!!p.pausas) body.pausas=$('#o-pausas').checked;
+  }
+  return body;
+}
+function marcarMudancas(){
+  const n=Object.keys(coletar()).length;
+  $('#mudancas').textContent=n?(n===1?'1 mudança para aplicar':`${n} mudanças para aplicar`):'Nenhuma mudança';
+  $('#refazer').disabled=!n;
+}
+$('#refazer').onclick=async()=>{
+  const c=atual(), body=coletar(); if(!c||!Object.keys(body).length) return;
+  const r=await fetch(`/api/clips/${encodeURI(c.id)}/editar`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){alert((await r.json()).detail);return}
+  document.activeElement?.blur(); c.estado='renderizando'; desenharFila(); desenharTudo();
+};
+
+async function decidir(acao,ver){
+  const c=atual(); if(!c) return;
+  const opt={method:'POST',headers:{'Content-Type':'application/json'}};
+  if(acao==='aprovar') opt.body=JSON.stringify({titulo:($('#titulo')?.value||'clipe'),versao:ver||'principal'});
+  const r=await fetch(`/api/clips/${encodeURI(c.id)}/${acao}`,opt);
+  if(!r.ok){alert((await r.json()).detail);return}
+  const i=clips.indexOf(c); clips.splice(i,1); selId=(clips[i]||clips[i-1]||{}).id||null; desenharFila(); desenharTudo();
+}
+
+setInterval(()=>{
+  const v=$('#video'), box=$('#linhas'); if(!v||!box||v.dataset.orig) return;
+  const t=v.currentTime;
+  box.querySelectorAll('.lr').forEach(r=>{const a=parseFloat(r.querySelector('.ia').value),b=parseFloat(r.querySelector('.ib').value);
+    const on=t>=a&&t<b; if(on!==r.classList.contains('on')){r.classList.toggle('on',on); if(on&&!box.contains(document.activeElement)) r.scrollIntoView({block:'nearest'})}});
+},250);
+
+document.addEventListener('keydown',e=>{
+  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
+  const i=clips.findIndex(c=>c.id===selId);
+  if(e.key==='j'&&i<clips.length-1) selecionar(clips[i+1].id);
+  if(e.key==='k'&&i>0) selecionar(clips[i-1].id);
+  if(e.key==='a'&&atual()?.estado==='pronto') decidir('aprovar',versao[selId]||'principal');
+  if(e.key==='d'&&atual()) decidir('descartar');
+  if(e.key===' '){const v=$('#video');if(v){e.preventDefault();v.paused?v.play():v.pause()}}
+});
+carregar(); setInterval(carregar,4000);
+</script>
+</body>
+</html>

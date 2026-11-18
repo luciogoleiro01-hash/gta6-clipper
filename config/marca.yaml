@@ -29,7 +29,7 @@ emoji_intervalo_min: 4.0       # no máximo 1 emoji a cada 4 segundos
 # --- Enquadramento e corte ---
 acompanhar_rosto: true         # câmera segue o rosto do streamer
 corte_inteligente: true        # começa no início de uma frase e termina depois da reação
-duracao_min: 60                # cortes de 60 s (pedido do operador em 18/11)
+duracao_min: 30                # de 30 a 60 s: termina quando a reação acaba (pedido do operador em 18/11)
 duracao_max: 60
 tirar_pausas: false            # corta silêncios longos (em gameplay, silêncio com ação também é conteúdo)
 pausa_max: 1.2                 # segundos de silêncio a partir dos quais corta

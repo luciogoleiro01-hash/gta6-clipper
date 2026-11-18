@@ -89,14 +89,33 @@ def smart_window(words: Sequence[WordLike], duration: float, peak: float, min_du
     else:
         start = max(0.0, peak - 15.0)
     end = duration
+    end_found = False
     for j, w in enumerate(words):
         if w.end < peak + 3 or w.start < start:
             continue
         nxt = words[j + 1].start if j + 1 < len(words) else None
         if w.text.endswith((".", "!", "?")) or nxt is None or nxt - w.end >= 0.6:
             end = min(duration, w.end + 0.5)
+            end_found = True
             notes.append("termina no fim da reação")
             break
+    # Duração conforme o momento (30–60 s): se o streamer vinha falando sem parar antes do lance, volta frase a
+    # frase para incluir a história; uma reação solta fica curta.
+    if starts and end_found:
+        all_starts = _starts(words)
+        k = next((n for n, i in enumerate(all_starts) if words[i].start >= start), None)
+        extended = 0
+        while k is not None and k > 0:
+            prev_i = all_starts[k - 1]
+            cur_i = all_starts[k]
+            gap = words[cur_i].start - words[cur_i - 1].end if cur_i > 0 else 99.0
+            new_start = max(0.0, words[prev_i].start - 0.3)
+            if gap > 1.5 or end - new_start > max_dur or norm(words[prev_i].text) in FILLERS:
+                break
+            start, k = new_start, k - 1
+            extended += 1
+        if extended:
+            notes.append(f"incluiu {extended} frase(s) de contexto antes do lance")
     if end - start < min_dur:
         end = min(duration, start + min_dur)
         start = max(0.0, end - min_dur)
