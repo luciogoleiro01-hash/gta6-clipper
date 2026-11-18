@@ -170,7 +170,21 @@ def apply_edits(clip: Path, edits: dict) -> dict:
         if fim - ini < 1.0:
             raise ValueError("o fim precisa ser pelo menos 1 s depois do início")
         plano["inicio"], plano["fim"] = round(ini, 2), round(fim, 2)
-    if "linhas" in edits:
+    if "blocos" in edits:  # editor com tempo: [[início, fim, texto], ...] em segundos do clipe original
+        blocos = []
+        for b in edits["blocos"]:
+            ini, fim, txt = float(b[0]), float(b[1]), str(b[2]).strip()
+            if not txt:
+                continue
+            ini = max(plano["inicio"], min(ini, plano["fim"]))
+            fim = max(ini + 0.2, min(fim, plano["fim"]))
+            blocos.append([ini, fim, txt])
+        blocos.sort(key=lambda b: b[0])
+        before = [w for w in words if w.start < plano["inicio"]]
+        after = [w for w in words if w.start >= plano["fim"]]
+        words = before + (words_from_lines(blocos, [b[2] for b in blocos]) if blocos else []) + after
+        meta["legenda_editada"] = True
+    elif "linhas" in edits:
         inside = [w for w in words if plano["inicio"] <= w.start < plano["fim"]]
         before = [w for w in words if w.start < plano["inicio"]]
         after = [w for w in words if w.start >= plano["fim"]]

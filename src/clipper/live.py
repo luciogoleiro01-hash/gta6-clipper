@@ -168,9 +168,9 @@ def pick_targets(entries: list[WatchEntry], statuses: dict[tuple[str, str], Chan
 class LiveSession:
     def __init__(self, data_dir: Path, max_lives: int, entries: list[WatchEntry] | None = None,
                  twitch: object | None = None, kick: object | None = None, youtube: object | None = None,
-                 tests: list[Target] | None = None, any_game: bool = False, pre_s: int = 30, post_s: int = 5,
+                 tests: list[Target] | None = None, any_game: bool = False, pre_s: int = 55, post_s: int = 10,
                  buffer_minutes: float = 10.0, vigia_every: int = 60, youtube_every: int = 300,
-                 auto: bool = True, threshold: float = 0.40, warmup_s: int = 120, auto_pre_s: int = 40,
+                 auto: bool = True, threshold: float = 0.40, warmup_s: int = 120, auto_pre_s: int = 55,
                  auto_post_s: int = 15, lexicon: Lexicon | None = None,
                  signals_factory: Callable[[Target, Path], StreamSignals] | None = None,
                  render: bool = True, render_workers: int = 1, whisper_model: str = "small",

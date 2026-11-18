@@ -172,3 +172,25 @@ def test_old_clip_without_versions_still_approves_main(tmp_path: Path) -> None:
     c = TestClient(create_app(tmp_path))
     assert c.post("/api/clips/2026-11-18/old/aprovar", json={"titulo": "x", "versao": "blur"}).status_code == 409
     assert c.post("/api/clips/2026-11-18/old/aprovar", json={"titulo": "x"}).status_code == 200
+
+
+def test_edit_endpoint_timed_blocks_validation(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import time
+
+    import clipper.review.app as review
+
+    called: dict = {}
+    monkeypatch.setattr(review, "apply_edits", lambda mp4, edits: called.update(edits=edits))
+    mp4 = _make(tmp_path, "b")
+    m = read_meta(mp4)
+    m["plano"] = {"inicio": 0.0, "fim": 30.0}
+    write_meta(mp4, m)
+    c = TestClient(create_app(tmp_path))
+    url = "/api/clips/2026-11-18/b/editar"
+    assert c.post(url, json={"blocos": [[5, 4, "ao contrário"]]}).status_code == 422
+    assert c.post(url, json={"blocos": [[1, 2, "oi"], [3, 4, "  "]]}).status_code == 202
+    for _ in range(50):
+        if called:
+            break
+        time.sleep(0.02)
+    assert called["edits"] == {"blocos": [[1.0, 2.0, "oi"]]}

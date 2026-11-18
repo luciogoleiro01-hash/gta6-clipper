@@ -42,6 +42,7 @@ class ClipEdit(BaseModel):
     fim: float | None = None
     gancho: str | None = None
     linhas: list[str] | None = None
+    blocos: list[tuple[float, float, str]] | None = None   # legenda com tempo (segundos do clipe original)
     layout: str | None = None
     emojis: bool | None = None
     pausas: bool | None = None
@@ -194,6 +195,11 @@ def create_app(data_dir: Path) -> FastAPI:
             raise HTTPException(422, "o fim precisa ser pelo menos 1 s depois do início")
         if "linhas" in edits:
             edits["linhas"] = [ln.strip()[:120] for ln in edits["linhas"] if ln.strip()][:200]
+        if "blocos" in edits:
+            bl = [[float(a), float(b), str(t).strip()[:120]] for a, b, t in edits["blocos"] if str(t).strip()][:300]
+            if any(b < a for a, b, _ in bl):
+                raise HTTPException(422, "em alguma linha da legenda o fim está antes do início")
+            edits["blocos"] = bl
         if "gancho" in edits:
             edits["gancho"] = edits["gancho"].strip()[:80]
         m["estado"] = "renderizando"
@@ -260,6 +266,13 @@ PAGE = r"""<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
  .tr{background:#161616;border:1px solid #2a2a2a;border-radius:10px;padding:10px;margin-top:10px;font-size:13px;
   color:#ddd;line-height:1.5} .tr p{margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
   overflow:hidden} .tr.full p{display:block} .tr a{color:#9bb8ff;font-size:12px;cursor:pointer;display:inline-block;margin-top:4px}
+ .leg{max-height:260px;overflow:auto;border:1px solid #333;border-radius:8px;padding:4px;margin-top:4px}
+ .lr{display:grid;grid-template-columns:56px 50px 50px 1fr 22px;gap:4px;align-items:center;padding:2px;border-radius:6px}
+ .lr.on{background:#2a3550} .lr input{margin:0;padding:4px;font-size:12px}
+ .lr .tx{color:#ffe600;font-weight:600;text-transform:uppercase}
+ .lr button{padding:2px;background:none;color:#888;border:0;cursor:pointer;font-size:14px}
+ .tm{font:600 11px ui-monospace,monospace;color:#9bb8ff;cursor:pointer;background:#222;border:0;border-radius:5px;padding:4px 2px}
+ .addl{margin-top:4px;background:#2a2a2a;color:#ccc;border:0;border-radius:6px;padding:5px;font-size:12px;cursor:pointer;width:100%}
  .apv{display:flex;gap:6px;align-items:center;font-size:12px;color:#aaa;margin-top:8px} .apv select{flex:1}
 </style></head><body>
 <header><b>Aprovar clipes</b><span id="count"></span>
@@ -284,7 +297,7 @@ function notaBadge(c){
 }
 function editor(c,i){
   const p=c.plano||{}, dur=c.duracao_original_s||'';
-  const linhas=(c.legenda_blocos||[]).map(b=>b[2]).join('\n');
+  const ini0=p.inicio||0;
   const lay=['auto','stack','follow','blur','center'];
   const nomes={auto:'automático',stack:'câmera em cima, jogo embaixo',follow:'tela cheia seguindo o rosto',
     blur:'jogo inteiro com fundo borrado',center:'centro da tela'};
@@ -302,8 +315,9 @@ function editor(c,i){
     <div class="check"><label><input type="checkbox" id="lgd${i}" ${p.legenda!==false?'checked':''}>legenda</label>
       <label><input type="checkbox" id="emo${i}" ${p.emojis!==false?'checked':''}>emojis</label>
       <label><input type="checkbox" id="pau${i}" ${p.pausas?'checked':''}>tirar pausas</label></div>
-    <label>Legenda (uma frase por linha; mesmo número de linhas mantém os tempos)</label>
-    <textarea id="leg${i}">${esc(linhas)}</textarea>
+    <label>Legenda — tempos no vídeo vertical (clique no tempo para ir até ele; ajuste início/fim em segundos)</label>
+    <div class="leg" id="leg${i}">${(c.legenda_blocos||[]).map(b=>linhaLeg(i,b[0]-ini0,b[1]-ini0,b[2])).join('')}</div>
+    <button class="addl" onclick="addLinha(${i})">+ adicionar linha</button>
     <button class="sec" onclick="refazer(${i})">Refazer vídeo com estas escolhas</button></details>`;
 }
 const NOMES_DIM={gancho:'Gancho',engajamento:'Engajamento',valor:'Valor',compartilhamento:'Compartilhamento'};
@@ -330,6 +344,42 @@ function quando(c){
   const a=c.inicio_ms+p.inicio*1000, b=c.inicio_ms+p.fim*1000;
   return `${hhmm(a)} – ${hhmm(b)} · ${mmss(p.fim-p.inicio)}`;
 }
+const seg=t=>{t=Math.max(0,t);return Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0')};
+function linhaLeg(i,a,b,txt){
+  return `<div class="lr" data-a="${a.toFixed(2)}" data-b="${b.toFixed(2)}">
+    <button class="tm" title="ir para este momento" onclick="irPara(${i},this)">${seg(a)}</button>
+    <input type="number" step="0.1" min="0" value="${a.toFixed(1)}" class="ia" title="início (s)">
+    <input type="number" step="0.1" min="0" value="${b.toFixed(1)}" class="ib" title="fim (s)">
+    <input class="tx" value="${esc(txt)}"><button title="apagar linha" onclick="this.parentElement.remove()">×</button></div>`;
+}
+function addLinha(i){
+  const box=document.getElementById('leg'+i), v=document.getElementById('v'+i);
+  const t=v&&!v.dataset.orig?v.currentTime:0;
+  box.insertAdjacentHTML('beforeend',linhaLeg(i,t,t+1.5,''));
+  box.lastElementChild.querySelector('.tx').focus();
+}
+function irPara(i,btn){
+  const v=document.getElementById('v'+i); if(!v) return;
+  if(v.dataset.orig){trocar(i,versao[clips[i].id]||'principal')}
+  v.currentTime=parseFloat(btn.parentElement.querySelector('.ia').value)||0; v.play();
+}
+function lerLegenda(i){
+  const ini0=(clips[i].plano||{}).inicio||0;
+  return [...document.querySelectorAll('#leg'+i+' .lr')].map(r=>[
+    ini0+(parseFloat(r.querySelector('.ia').value)||0), ini0+(parseFloat(r.querySelector('.ib').value)||0),
+    r.querySelector('.tx').value.trim()]).filter(b=>b[2]);
+}
+function destacarLegenda(){
+  document.querySelectorAll('video').forEach(v=>{
+    const i=v.id.slice(1), box=document.getElementById('leg'+i); if(!box||v.dataset.orig) return;
+    const t=v.currentTime;
+    box.querySelectorAll('.lr').forEach(r=>{
+      const a=parseFloat(r.querySelector('.ia').value), b=parseFloat(r.querySelector('.ib').value);
+      const on=t>=a&&t<b; if(on!==r.classList.contains('on')){r.classList.toggle('on',on); if(on&&!box.matches(':focus-within')) r.scrollIntoView({block:'nearest'})}
+    });
+  });
+}
+setInterval(destacarLegenda,250);
 function render(){
   const el=document.getElementById('list');
   if(!clips.length){el.innerHTML='<div class="empty">Nenhum clipe pendente. Eles aparecem aqui sozinhos.</div>';return}
@@ -387,8 +437,10 @@ async function refazer(i){
   if(g('emo').checked!==(p.emojis!==false)) body.emojis=g('emo').checked;
   if(g('lgd').checked!==(p.legenda!==false)) body.legenda=g('lgd').checked;
   if(g('pau').checked!==!!p.pausas) body.pausas=g('pau').checked;
-  const orig=(c.legenda_blocos||[]).map(b=>b[2]).join('\n');
-  if(g('leg').value!==orig) body.linhas=g('leg').value.split('\n');
+  const novos=lerLegenda(i), velhos=(c.legenda_blocos||[]).map(b=>[b[0],b[1],b[2]]);
+  const igual=novos.length===velhos.length&&novos.every((b,k)=>Math.abs(b[0]-velhos[k][0])<0.05&&
+    Math.abs(b[1]-velhos[k][1])<0.05&&b[2]===velhos[k][2]);
+  if(!igual) body.blocos=novos;
   if(!Object.keys(body).length){alert('Nada mudou.');return}
   const r=await fetch(`/api/clips/${encodeURI(c.id)}/editar`,{method:'POST',
     headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});

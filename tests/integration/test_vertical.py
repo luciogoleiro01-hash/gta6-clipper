@@ -235,3 +235,19 @@ def test_caption_can_be_turned_off_keeping_hook(tmp_path: Path) -> None:
     assert m["plano"]["legenda"] is False and read_meta(src)["render"]["legenda"] is False
     m = apply_edits(src, {"legenda": True})
     assert m["render"]["legenda"] is True
+
+
+def test_timed_caption_blocks_from_editor(tmp_path: Path) -> None:
+    """Editor com tempo (18/11): cada linha tem início/fim; o texto aparece exatamente ali."""
+    from clipper.postprocess.job import apply_edits, write_meta
+
+    src = _clip(tmp_path / "t.mp4", 4)
+    write_meta(src, {"estado": "pronto", "streamer": "Cross", "plataforma": "youtube", "credito": "@Cross · YouTube",
+                     "duracao_original_s": 4.0, "palavras": [[0.5, 1.0, "olha"], [1.0, 1.5, "iso"]],
+                     "plano": {"inicio": 0.0, "fim": 4.0, "gancho": "", "layout": "blur", "emojis": False,
+                               "pausas": False}})
+    m = apply_edits(src, {"blocos": [[2.0, 3.0, "não acredito"], [0.5, 1.5, "olha isso"], [3.5, 9.0, "fim"]]})
+    ws = m["palavras"]
+    assert [w[2] for w in ws] == ["olha", "isso", "não", "acredito", "fim"]   # ordenado pelo tempo
+    assert ws[0][0] == 0.5 and abs(ws[3][1] - 3.0) < 1e-6 and ws[4][1] <= 4.0  # fim limitado ao trecho
+    assert [b[2] for b in m["legenda_blocos"]][0].startswith("olha")

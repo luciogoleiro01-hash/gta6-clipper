@@ -32,6 +32,7 @@ class SegmentBuffer:
         self._segments: list[Segment] = []
         self._read_lines = 0
         self._offset_ms: int | None = None  # horário real do instante 0 da gravação
+        self._seen: set[str] = set()
 
     def poll(self, now_ms: int | None = None) -> list[Segment]:
         """Lê segmentos novos do list.csv. Retorna os que fecharam desde a última chamada."""
@@ -52,8 +53,10 @@ class SegmentBuffer:
                 break
             complete.append(ln.decode("utf-8", errors="replace").rstrip("\r"))
         rows = list(csv.reader(complete))
+        # Nunca volta: se esta leitura viu MENOS linhas que a anterior (trecho ainda não escrito no meio do
+        # arquivo), não relê o que já foi lido. Antes isso duplicava segmentos e o corte repetia cada 2 s (18/11).
         new_rows = rows[self._read_lines:]
-        self._read_lines = len(rows)
+        self._read_lines = max(self._read_lines, len(rows))
         out = []
         for r in new_rows:
             if len(r) < 3 or not _SEG_NAME.match(r[0]):
@@ -63,6 +66,9 @@ class SegmentBuffer:
                 s, e = float(start), float(end)
             except ValueError:
                 continue
+            if name in self._seen:  # cada segmento entra uma vez só
+                continue
+            self._seen.add(name)
             if self._offset_ms is None:
                 self._offset_ms = now_ms - int(e * 1000)
             seg = Segment(self.dir / name, self._offset_ms + int(s * 1000), self._offset_ms + int(e * 1000))
