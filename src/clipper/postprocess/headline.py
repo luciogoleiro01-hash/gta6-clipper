@@ -30,19 +30,21 @@ def pick_emoji(text: str) -> str:
 
 
 def balance(text: str, max_lines: int = 2) -> list[str]:
+    # "GTA 6" / "GTA VI" nunca quebra no meio (junta com "~" e devolve o espaço no fim)
+    text = re.sub(r"\bGTA\s+(6|VI)\b", lambda m: "GTA~" + m.group(1), text, flags=re.I)
     words = text.upper().split()
     if len(words) < 4 or max_lines < 2:
-        return [" ".join(words)] if words else []
+        return [" ".join(words).replace("~", " ")] if words else []
     best, cost = [" ".join(words)], 1e9
     for i in range(1, len(words)):
         a, b = " ".join(words[:i]), " ".join(words[i:])
         c = max(len(a), len(b)) + 0.2 * abs(len(a) - len(b))
         if c < cost:
             best, cost = [a, b], c
-    return best
+    return [ln.replace("~", " ") for ln in best]
 
 
-def headline_png(text: str, out: Path, width: int = 1080, max_size: int = 64, emoji: str | None = None) -> Path:
+def headline_png(text: str, out: Path, width: int = 1080, max_size: int = 76, emoji: str | None = None) -> Path:
     """Título em branco (Montserrat ExtraBold), 2 linhas centradas, sombra curta e emoji colorido no fim."""
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
 

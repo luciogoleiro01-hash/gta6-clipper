@@ -203,6 +203,8 @@ class LiveSession:
         self.clips_today = 0
         self._stop = False
         self._yt_at = 0.0
+        # escolha do operador no painel (nomes da lista de vigia). Vazio = automático: os mais assistidos.
+        self.chosen: set[str] = set()
 
     # ---------- gravação ----------
     def _start(self, t: Target) -> None:
@@ -247,7 +249,28 @@ class LiveSession:
             self.echo("\a" + a)
         for k, err in errors.items():
             self.echo(f"AVISO {k}: {err}")
-        wanted = pick_targets(self.wl.entries, self._status, self.any_game)
+        self._apply_wanted()
+
+    def live_in_list(self) -> list[Target]:
+        """Todos da lista que estão ao vivo agora (no jogo certo), para o operador escolher no painel."""
+        return pick_targets(self.wl.entries, self._status, self.any_game) if self.wl else []
+
+    def set_chosen(self, names: list[str]) -> None:
+        """Operador escolheu quem gravar. Para quem saiu da escolha e começa quem entrou (sem esperar a vigia)."""
+        self.chosen = {n.strip() for n in names if n and n.strip()}
+        self.echo("Escolha do operador: " + (", ".join(sorted(self.chosen)) if self.chosen
+                                             else "automático (os mais assistidos)"))
+        self._apply_wanted(immediate=True)
+
+    def _apply_wanted(self, immediate: bool = False) -> None:
+        wanted = self.live_in_list()
+        if self.chosen:
+            wanted = [t for t in wanted if t.label.rsplit(" (", 1)[0] in self.chosen]
+            for key in list(self.recorders):  # quem não está na escolha para na hora
+                if key in self.targets and not any(key == t.key for t in self.tests) \
+                        and self.targets[key].label.rsplit(" (", 1)[0] not in self.chosen:
+                    self._stop_rec(key, "fora da escolha do operador")
+        wanted = wanted[: self.max_lives] if self.chosen else wanted
         wanted_keys = {t.key for t in wanted}
         self._make_room(wanted)
         for t in wanted:
@@ -259,7 +282,7 @@ class LiveSession:
                 continue
             if key in wanted_keys:
                 self._missing.pop(key, None)
-            else:
+            elif not immediate:
                 self._missing[key] = self._missing.get(key, 0) + 1
                 if self._missing[key] >= 2:  # 2 checagens seguidas fora do ar / fora de GTA VI
                     self._stop_rec(key, "saiu do ar ou trocou de jogo")
@@ -381,8 +404,17 @@ class LiveSession:
                 st = self._status.get(k)
                 if st and st.state == "scheduled" and st.scheduled_ms:
                     sched.append({"nome": e.nome, "quando_ms": st.scheduled_ms})
+        na_lista = []
+        try:
+            for t in self.live_in_list():
+                nome = t.label.rsplit(" (", 1)[0]
+                na_lista.append({"nome": nome, "plataforma": t.platform, "espectadores": t.viewers, "url": t.url,
+                                 "gravando": t.key in self.recorders, "escolhido": nome in self.chosen})
+        except Exception:  # noqa: BLE001 — leitura de outra thread durante a vigia; tenta no próximo
+            pass
         return {"gravando": lives, "max_lives": self.max_lives, "clipes": self.clips_today,
-                "fila_vertical": self.render_queue, "agendados": sorted(sched, key=lambda x: x["quando_ms"])[:5]}
+                "fila_vertical": self.render_queue, "agendados": sorted(sched, key=lambda x: x["quando_ms"])[:5],
+                "na_lista": na_lista, "escolha": sorted(self.chosen)}
 
     def stop(self) -> None:
         self._stop = True

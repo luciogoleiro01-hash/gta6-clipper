@@ -1,0 +1,164 @@
+"""Títulos, gancho e textos de post no padrão dos cortes que mais viralizam (pesquisa de 18/11/2026).
+
+O que a pesquisa e os perfis de referência (KaBuM, Shorts from Brazuka) mostram:
+- O título e os 3 primeiros segundos decidem se o Short passa do público de teste.
+- No lançamento as pessoas PESQUISAM "nome do streamer + GTA 6": os dois vão no começo do título.
+- Frase que descreve o momento ("ALANZOKA VENDO O MAPA DE GTA 6 PELA PRIMEIRA VEZ", "O REALISMO NO GTA VI"),
+  nunca um pedaço solto da fala com reticências.
+- Poucas hashtags: 2–3 no YouTube, 3–5 no TikTok, sempre #gta6 e o nome do streamer.
+
+Sem IA, o tipo do momento sai das palavras da fala E do chat (o chat diz o que o público viu: "KKKK", "BUG").
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections import Counter
+from collections.abc import Iterable, Sequence
+
+# tipo do momento → (palavras-chave na fala/chat, títulos, gancho do vídeo, emoji, pergunta para comentários)
+MOMENTS: dict[str, dict] = {
+    "risada": {
+        "palavras": ("kkk", "kkkk", "hahaha", "rsrs", "kekw", "lul", "omegalul", "risada", "rindo", "morri"),
+        "titulos": ["{N} não aguentou e CHOROU DE RIR no GTA 6", "{N} morrendo de rir no GTA 6 kkkkk",
+                    "O GTA 6 fez o {N} PERDER A LINHA de tanto rir"],
+        "gancho": "{N} CHOROU DE RIR NO GTA 6", "emoji": "😂",
+        "pergunta": "Você também ia rir? 😂"},
+    "policia": {
+        "palavras": ("policia", "polícia", "estrela", "estrelas", "procurado", "viatura", "fuga", "perseguicao",
+                     "perseguição", "cops", "wanted", "prenderam", "preso"),
+        "titulos": ["{N} em uma PERSEGUIÇÃO INSANA no GTA 6", "A polícia do GTA 6 não perdoa o {N}",
+                    "{N} tentou fugir da polícia no GTA 6 e..."],
+        "gancho": "A POLÍCIA DO GTA 6 É INSANA", "emoji": "🚨",
+        "pergunta": "Ele escapava ou não? 🚨"},
+    "morte": {
+        "palavras": ("morreu", "morri", "mataram", "matou", "morte", "capotou", "bateu", "acidente", "explodiu",
+                     "explosao", "explosão", "atropelou"),
+        "titulos": ["{N} não esperava ISSO no GTA 6", "O pior jeito de morrer no GTA 6",
+                    "{N} capotou feio no GTA 6"],
+        "gancho": "{N} NÃO ESPERAVA ISSO NO GTA 6", "emoji": "💀",
+        "pergunta": "Qual foi o pior acidente que você já viu? 💀"},
+    "realismo": {
+        "palavras": ("real", "realismo", "realista", "grafico", "gráfico", "graficos", "detalhe", "detalhes",
+                     "fisica", "física", "agua", "água", "lindo", "absurdo", "bizarro", "parece"),
+        "titulos": ["O REALISMO do GTA 6 deixou o {N} sem palavras", "{N} achou um detalhe ABSURDO no GTA 6",
+                    "Esse detalhe do GTA 6 é surreal"],
+        "gancho": "O REALISMO NO GTA 6 É ABSURDO", "emoji": "🤯",
+        "pergunta": "Você tinha reparado nesse detalhe? 🤯"},
+    "carro": {
+        "palavras": ("carro", "carros", "corsa", "moto", "pneu", "tunar", "tunagem", "personalizacao",
+                     "personalização", "garagem", "drift", "velocidade"),
+        "titulos": ["A personalização de carros no GTA 6 está INSANA", "{N} testando os carros do GTA 6",
+                    "{N} mostrou o carro mais absurdo do GTA 6"],
+        "gancho": "OS CARROS NO GTA 6 ESTÃO INSANOS", "emoji": "🔥",
+        "pergunta": "Qual carro você quer tunar primeiro? 🏎️"},
+    "mapa": {
+        "palavras": ("mapa", "cidade", "vice", "leonida", "praia", "explorar", "lugar", "missao", "missão"),
+        "titulos": ["{N} vendo o mapa de GTA 6 pela PRIMEIRA VEZ", "{N} explorando Vice City no GTA 6",
+                    "O tamanho do mapa do GTA 6 assustou o {N}"],
+        "gancho": "{N} VENDO O MAPA DO GTA 6 PELA PRIMEIRA VEZ", "emoji": "🗺️",
+        "pergunta": "Pra onde você vai primeiro em Vice City? 🌴"},
+    "bug": {
+        "palavras": ("bug", "bugou", "bugado", "glitch", "travou", "voando"),
+        "titulos": ["O GTA 6 BUGOU na live do {N}", "{N} achou um bug bizarro no GTA 6",
+                    "Esse bug do GTA 6 é muito engraçado"],
+        "gancho": "O GTA 6 BUGOU NA LIVE", "emoji": "🤣",
+        "pergunta": "Já viu um bug assim? 🤣"},
+    "assalto": {
+        "palavras": ("assalto", "assaltar", "banco", "roubo", "roubar", "roubei", "cofre"),
+        "titulos": ["{N} tentando ROUBAR no GTA 6", "O assalto do {N} no GTA 6", "{N} e o roubo no GTA 6 kkkk"],
+        "gancho": "{N} TENTANDO ROUBAR NO GTA 6", "emoji": "💰",
+        "pergunta": "Você roubava ou não? 💰"},
+    "dinheiro": {
+        "palavras": ("dinheiro", "grana", "pagar", "paguei", "pix", "comprar", "comprei", "loja", "preco", "preço",
+                     "caro", "barato", "milhao", "milhão", "rico"),
+        "titulos": ["O dinheiro no GTA 6 é outro nível", "{N} descobrindo quanto custa tudo no GTA 6",
+                    "{N} e as compras no GTA 6 kkkk"],
+        "gancho": "O DINHEIRO NO GTA 6 É OUTRO NÍVEL", "emoji": "💸",
+        "pergunta": "Qual a primeira coisa que você compraria? 💸"},
+    "susto": {
+        "palavras": ("caraca", "caramba", "mds", "nossa", "socorro", "meu deus", "que isso", "uau", "omg", "nao",
+                     "não", "pqp", "mano"),
+        "titulos": ["{N} NÃO ACREDITOU no que viu no GTA 6", "A reação do {N} no GTA 6 kkkk",
+                    "{N} ficou CHOCADO com o GTA 6"],
+        "gancho": "{N} NÃO ACREDITOU NO QUE VIU", "emoji": "😱",
+        "pergunta": "Qual seria a sua reação? 😱"},
+}
+GENERIC = {"titulos": ["{N} jogando GTA 6 pela primeira vez", "O primeiro dia de {N} no GTA 6",
+                       "{N} no GTA 6 é outro nível"],
+           "gancho": "{N} NO GTA 6 É OUTRO NÍVEL", "emoji": "🔥", "pergunta": "O que você achou? 👀"}
+
+
+def norm(s: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+
+
+def classify(texts: Iterable[str], chat: Iterable[str] = ()) -> tuple[str | None, dict[str, float]]:
+    """Tipo do momento pela fala (peso 1) e pelo chat (peso 0,5 por mensagem). None se nada bater."""
+    score: Counter[str] = Counter()
+
+    def scan(text: str, w: float) -> None:
+        t = " " + norm(text) + " "
+        for kind, m in MOMENTS.items():
+            for p in m["palavras"]:
+                pn = norm(p)
+                if (pn.startswith("kk") and re.search(r"k{3,}", t)) or f" {pn} " in t or (len(pn) >= 5 and pn in t):
+                    score[kind] += w
+                    break
+
+    for t in texts:
+        scan(t, 1.0)
+    for c in chat:
+        scan(c, 0.5)
+    if not score:
+        return None, {}
+    # "susto" é muito comum ("mano", "nossa"): só ganha se não houver nada mais específico
+    best = max(score, key=lambda k: (score[k] - (1.5 if k == "susto" else 0), score[k]))
+    return best, dict(score)
+
+
+def _name(nome: str) -> str:
+    return (nome or "o streamer").strip()
+
+
+def hook_for(kind: str | None, nome: str) -> str:
+    m = MOMENTS.get(kind or "", GENERIC)
+    return m["gancho"].format(N=_name(nome).upper())
+
+
+def titles_for(kind: str | None, nome: str) -> list[str]:
+    m = MOMENTS.get(kind or "", GENERIC)
+    ts = sorted(m["titulos"], key=lambda t: not t.startswith("{N}"))   # o nome do streamer primeiro (busca)
+    return [f"{t.format(N=_name(nome))} {m['emoji']}" for t in ts]
+
+
+def tag(s: str) -> str:
+    return "#" + re.sub(r"\W+", "", norm(s))
+
+
+def hashtags(nome: str, rede: str) -> list[str]:
+    """Poucas e certeiras: o YouTube usa as 3 primeiras; o TikTok aceita 3–5."""
+    t = tag(nome) if nome else ""
+    if rede == "youtube":
+        return [x for x in ("#gta6", t, "#shorts") if x]
+    return [x for x in ("#gta6", t, "#gtavi", "#gta6brasil", "#cortes") if x]
+
+
+def post_texts(nome: str, platform_label: str, source_url: str, kind: str | None, title: str) -> dict:
+    """Descrição do YouTube e legenda do TikTok: frase que puxa comentário + crédito (Art. III) + hashtags."""
+    m = MOMENTS.get(kind or "", GENERIC)
+    credito = f"Créditos: {_name(nome)} ({platform_label}) — live completa: {source_url}"
+    yt = "\n".join([m["pergunta"], "", credito, "", " ".join(hashtags(nome, "youtube"))])
+    tk = "\n".join([title, m["pergunta"], credito, " ".join(hashtags(nome, "tiktok"))])
+    return {"youtube": yt, "tiktok": tk}
+
+
+def bad_hook(text: str) -> bool:
+    """Gancho que parece pedaço de fala (reticências, muito longo, sem verbo de ação reconhecível)."""
+    t = (text or "").strip()
+    return not t or t.endswith(("…", "...")) or len(t) > 56 or len(t.split()) > 10
+
+
+def chat_texts(chat: Sequence | None) -> list[str]:
+    return [str(c[2]) for c in (chat or []) if len(c) >= 3]

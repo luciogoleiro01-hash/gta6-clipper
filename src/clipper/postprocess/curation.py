@@ -40,6 +40,7 @@ class Curation:
     relevancia: int = 0
     titulo: str = ""
     subtitulo: str = ""     # linha menor embaixo do título no vídeo, ex.: "(FARELO É A CARA DO ALAN)"
+    momento: str = ""       # risada, policia, realismo... (viral.MOMENTS)
 
     def to_meta(self) -> dict:
         return asdict(self)
@@ -278,28 +279,31 @@ def local_hook(words: Sequence[WordLike], start: float, end: float, nome: str = 
 
 
 # ---------- IA opcional ----------
-PROMPT = """Você escolhe cortes virais de lives de GTA 6 para TikTok/Reels/Shorts, como o Opus Clip.
+PROMPT = """Você é editor de cortes virais de lives de GTA 6 (Shorts/TikTok/Reels) no Brasil, no padrão da KaBuM.
 Streamer: {nome}. Trecho de {dur:.0f} s; o pico de reação do chat/volume foi em {peak:.0f} s ({sinal}).
 Fala com tempos (segundos desde o início do trecho):
 {fala}
+Mensagens do chat nesse trecho (amostra): {chat}
 
 Responda SÓ um JSON:
 {{"notas": {{"gancho": 0-25, "engajamento": 0-25, "valor": 0-25, "compartilhamento": 0-25}},
  "tipo_gancho": "pergunta|humor|reação|descoberta|polêmica|fala", "relevancia": 0-100,
  "titulo": "...", "gancho": "...", "subtitulo": "...", "inicio": s, "fim": s, "porque": "...", "post": "..."}}
 Regras:
-- gancho (nota): os 3 primeiros segundos fazem parar de rolar o feed?
-- engajamento: intensidade da reação (grito, surto, chat agitado).
-- valor: entrega algo (descoberta, jogada, história que fecha sozinha) sem precisar de contexto?
-- compartilhamento: alguém mandaria pra um amigo (humor, choque, absurdo)?
-- Precisa de contexto, é enrolação, propaganda, leitura de doação ou fala picada: notas baixas.
-- relevancia: % do trecho que é conteúdo útil.
-- titulo: 2 a 5 palavras que resumem o momento (ex.: "Easter egg do Mickey").
-- inicio/fim: {min_dur:.0f} a {max_dur:.0f} s; comece 1-2 s antes da frase que prende, nunca no meio de palavra nem
-  com "é...", "então...", "tipo"; termine logo depois da reação.
-- gancho (texto): até 45 letras em MAIÚSCULAS, na língua da live, sem contar o final.
-- subtitulo: comentário curto e engraçado sobre o gancho, até 30 letras, ex.: "FARELO É A CARA DO ALAN".
-- post: 1 frase + 4 a 6 hashtags, sempre com #gta6."""
+- notas: gancho = os 3 primeiros segundos fazem parar de rolar? engajamento = grito, surto, chat agitado;
+  valor = se entende sem contexto; compartilhamento = alguém mandaria pra um amigo? Enrolação, propaganda,
+  leitura de doação ou fala picada: notas baixas.
+- gancho (texto que fica no vídeo inteiro): frase que DESCREVE o momento, 3 a 8 palavras, MAIÚSCULAS, com o nome
+  do streamer ou "GTA 6". Nunca copie um pedaço da fala; nunca termine com reticências. Exemplos que viralizaram:
+  "ALANZOKA VENDO O MAPA DE GTA 6 PELA PRIMEIRA VEZ", "A PERSONALIZAÇÃO DE CARROS NO GTA 6 ESTÁ INSANA!",
+  "O REALISMO NO GTA VI", "MISSÃO NO GTA PERSEGUIÇÃO", "DA PRA TREINAR NO GTA VI".
+- titulo (do post): até 70 letras, começa com o nome do streamer e tem "GTA 6"; promete o que acontece sem
+  entregar o final; 1 emoji no fim. Ex.: "Alanzoka vendo o mapa de GTA 6 pela PRIMEIRA VEZ 🗺️".
+- subtitulo: comentário curto e engraçado, até 30 letras, ex.: "FARELO É A CARA DO ALAN" (ou vazio).
+- inicio/fim: {min_dur:.0f} a {max_dur:.0f} s, o mais curto que conta a história inteira (20 a 35 s costuma ser o
+  melhor); comece no máximo 2 s antes do que prende, nunca com "é...", "então...", "tipo"; termine logo depois da
+  reação.
+- post: 1 pergunta que puxa comentário + 3 hashtags (#gta6, o nome do streamer e mais uma)."""
 
 
 def _fala(words: Sequence[WordLike]) -> str:
@@ -383,23 +387,28 @@ def _num(v: object, default: float) -> float:
 
 def curate(words: Sequence[WordLike], duration: float, peak: float | None, signal: float | None = None,
            gatilho: str | None = None, nome: str = "", min_dur: float = 15.0, max_dur: float = 60.0,
-           smart: bool = True, use_llm: bool = True) -> Curation:
+           smart: bool = True, use_llm: bool = True, chat: Sequence[str] = ()) -> Curation:
     pk = peak if peak is not None else max(0.0, duration - 10.0)
     if smart:
         start, end, notes = smart_window(words, duration, pk, min_dur, max_dur)
     else:
         start, end, notes = 0.0, duration, []
     an = analyze(words, start, end, signal, gatilho)
-    hook = local_hook(words, start, end, nome)
+    from clipper.postprocess import viral
+
+    falas = [" ".join(w.text for w in s) for s in sentences([w for w in words if start <= w.start < end])]
+    kind, _ = viral.classify(falas, chat)
+    hook = viral.hook_for(kind, nome)          # frase do momento, no padrão KaBuM (nunca fala solta com "…")
     cur = Curation(start, end, an.nota, notes + an.motivos, hook, notas=dict(an.notas), tipo_gancho=an.tipo_gancho,
-                   relevancia=an.relevancia, titulo=short_title(hook, nome))
+                   relevancia=an.relevancia, titulo=viral.titles_for(kind, nome)[0], momento=kind or "")
     kind = provider() if use_llm and words else "regras"
     if kind == "regras":
         return cur
     sinal = ("você marcou na hora" if gatilho == "manual" else
              f"força {signal:.2f}" if signal is not None else "sem dados")
+    amostra = " | ".join(list(dict.fromkeys(c.strip() for c in chat if c.strip()))[:40]) or "(sem chat)"
     prompt = PROMPT.format(nome=nome or "streamer", dur=duration, peak=pk, sinal=sinal, fala=_fala(words),
-                           min_dur=min(min_dur, duration), max_dur=max_dur)
+                           chat=amostra[:1500], min_dur=min(min_dur, duration), max_dur=max_dur)
     data = parse_json_loose(ask_llm(prompt, kind) or "")
     if not data:
         cur.motivos.append(f"IA ({kind}) não respondeu: notas por regras")
@@ -416,13 +425,14 @@ def curate(words: Sequence[WordLike], duration: float, peak: float | None, signa
     if "nota" in data and not ia:  # IA antiga que só devolve a nota total
         cur.nota = round(0.7 * max(1, min(99, _num(data["nota"], cur.nota))) + 0.3 * cur.nota)
     gancho = str(data.get("gancho") or "").strip().upper()
-    if 3 <= len(gancho) <= 60:
+    if 3 <= len(gancho) <= 60 and not viral.bad_hook(gancho):
         cur.gancho = gancho
     sub = str(data.get("subtitulo") or "").strip().strip("()").upper()
     if 2 <= len(sub) <= 40:
         cur.subtitulo = sub
     titulo = str(data.get("titulo") or "").strip()
-    cur.titulo = titulo[:60] if titulo else short_title(cur.gancho, nome)
+    if titulo:
+        cur.titulo = titulo[:90]
     tipo = str(data.get("tipo_gancho") or "").strip().lower()
     if tipo:
         cur.tipo_gancho = tipo[:20]

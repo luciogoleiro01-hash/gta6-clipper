@@ -51,6 +51,7 @@ class Recorder:
         self.reconnects = 0
         self.last_error = ""
         self.started_at = time.time()
+        self._session = time.strftime("%Y%m%d_%H%M%S")
         self._runs: list[SegmentBuffer] = []
         self._stop = threading.Event()
         self._procs: list[subprocess.Popen] = []
@@ -60,7 +61,25 @@ class Recorder:
     # ---------- ciclo de vida ----------
     def start(self) -> None:
         self.state = "iniciando"
+        self.clear_stale()
         self._thread.start()
+
+    def clear_stale(self) -> int:
+        """Apaga vídeo e listas de sessões anteriores desta live (18/11: a sessão nova reaproveitava `run_1`,
+        relia 5 h de segmentos velhos e ignorava os novos, que tinham os mesmos nomes; nada era cortado)."""
+        removed = 0
+        if not self.base_dir.exists():
+            return 0
+        for old in self.base_dir.glob("run_*"):
+            if not old.is_dir():
+                continue
+            for f in list(old.glob("seg_*.ts")) + list(old.glob("list.csv")):
+                try:
+                    f.unlink()
+                    removed += 1
+                except OSError:
+                    pass
+        return removed
 
     def stop(self, cleanup: bool = True) -> None:
         self._stop.set()
@@ -87,8 +106,11 @@ class Recorder:
     def _loop(self) -> None:
         attempt = 0
         while not self._stop.is_set():
-            run_dir = self.base_dir / f"run_{len(self._runs) + 1}"
+            # nome único por sessão: nunca mistura com gravações antigas que sobraram no disco
+            run_dir = self.base_dir / f"run_{self._session}_{len(self._runs) + 1}"
             run_dir.mkdir(parents=True, exist_ok=True)
+            for f in list(run_dir.glob("seg_*.ts")) + list(run_dir.glob("list.csv")):
+                f.unlink(missing_ok=True)
             with self._lock:
                 self._runs.append(SegmentBuffer(run_dir, self.buffer_minutes))
             src_cmd = self._source_cmd or source_command(self.platform, self.url)

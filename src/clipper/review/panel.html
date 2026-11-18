@@ -187,6 +187,12 @@ label.rot{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .capas img{height:120px;border-radius:var(--r1);display:block}
 .capas img.vert{height:160px}
 
+.escolha{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.opcao{display:flex;align-items:center;gap:10px;background:var(--noite);border:1px solid var(--linha);border-radius:var(--r2);padding:10px 12px;cursor:pointer}
+.opcao input{accent-color:var(--laranja);width:18px;height:18px}
+.opcao b{flex:0 0 auto}.opcao span{color:var(--suave);font-size:12px;margin-left:auto;text-align:right}
+.opcao.grav{border-color:var(--ao-vivo)}
+
 /* tabelas */
 table{width:100%;border-collapse:collapse}
 th{text-align:left;color:var(--fraco);font-weight:600;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--linha)}
@@ -268,7 +274,7 @@ const put=(u,b)=>api(u,{method:'PUT',headers:{'Content-Type':'application/json'}
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2600)}
 
 /* estado */
-const S={status:null,clips:[],log:[],logSeq:0,ranking:null,vigia:null,marca:null,sistema:null,edit:null,
+const S={tituloPost:{},rascunho:{},status:null,clips:[],log:[],logSeq:0,ranking:null,vigia:null,marca:null,sistema:null,edit:null,
   versao:{},aba:'analise',modo:'vigia',links:'',limiar:0.40};
 const pagina=()=>(location.hash.replace('#','')||'inicio').split('/')[0];
 
@@ -329,26 +335,42 @@ function logLista(n){
 function vAoVivo(){
   const st=S.status||{}, ses=st.sessao, lives=ses?ses.gravando:[];
   const ligado=st.ligado;
+  if(!ligado && S.modo==='vigia' && !S.vigia){api('/api/painel/vigia').then(v=>{S.vigia=v;if(pagina()==='ao-vivo')vAoVivo()}).catch(()=>{});}
+  const escolhaPre=S.escolhaPre||new Set();
+  const listaPre=(S.vigia||[]).filter(v=>v.permissao_clipar!=='nao');
   const controle=ligado?`<div class="controle" style="grid-template-columns:1fr auto">
       <div><b>${st.config.modo==='vigia'?'Vigiando a lista de streamers':'Gravando links'}</b>
-      <p class="dica">Nota mínima ${st.config.limiar}, até ${ses?ses.max_lives:'?'} lives, ${ses?ses.clipes:0} cortes nesta sessão${ses&&ses.fila_vertical?`, ${ses.fila_vertical} na fila do vídeo`:''}.</p></div>
+      <p class="dica">Nota mínima ${st.config.limiar}, até ${ses?ses.max_lives:'?'} lives ao mesmo tempo, ${ses?ses.clipes:0} cortes nesta sessão${ses&&ses.fila_vertical?`, ${ses.fila_vertical} na fila do vídeo`:''}.</p></div>
       <button class="btn btn-perigo" onclick="desligar()">Desligar</button></div>`
     :`<div class="controle">
       <div><label class="rot">O que gravar</label><div class="seg" role="group">
         <button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vAoVivo()">Lista de streamers</button>
         <button class="${S.modo==='links'?'on':''}" onclick="S.modo='links';vAoVivo()">Links</button></div>
         ${S.modo==='links'?`<textarea class="campo" id="links" style="margin-top:10px" placeholder="Um link por linha: twitch.tv/…, youtube.com/watch?v=…, kick.com/…">${esc(S.links)}</textarea>`
-        :'<p class="dica">Grava as 2 lives de GTA VI com mais espectadores da sua lista.</p>'}</div>
+        :`<p class="dica">Sem marcar ninguém, grava os mais assistidos da lista que estiverem em GTA VI. Marque para gravar só esses:</p>
+          <div class="chaves" style="margin-top:8px">${listaPre.map(v=>`<label class="chave"><input type="checkbox" ${escolhaPre.has(v.nome)?'checked':''} onchange="marcarPre('${esc(v.nome)}',this.checked)">${esc(v.nome)}</label>`).join('')||'<span class="dica">Carregando a lista…</span>'}</div>`}</div>
       <div><label class="rot" for="limiar">Nota mínima para cortar sozinho: <b id="limiar-v">${S.limiar.toFixed(2)}</b></label>
         <input id="limiar" type="range" min="0.25" max="0.7" step="0.05" value="${S.limiar}" style="width:100%;accent-color:var(--laranja)"
           oninput="S.limiar=parseFloat(this.value);$('#limiar-v').textContent=S.limiar.toFixed(2)">
-        <p class="dica">Mais baixa, mais cortes. 0,40 rendeu de 6 a 10 por hora.</p></div>
+        <p class="dica">Mais baixa, mais cortes. 0,40 é um bom começo.</p>
+        <label class="rot" for="maxl" style="margin-top:10px">Lives ao mesmo tempo</label>
+        <select class="campo" id="maxl" style="width:auto" onchange="S.maxLives=parseInt(this.value)">${[1,2,3].map(n=>`<option value="${n}" ${n===(S.maxLives||2)?'selected':''}>${n}</option>`).join('')}</select>
+        <p class="dica">No notebook, 2 é o máximo seguro.</p></div>
       <div>${S.modo==='links'?'<label class="chave"><input type="checkbox" id="qj" checked>Qualquer jogo</label><p class="dica">Desmarque para só GTA VI.</p>':''}</div>
       <button class="btn btn-pri" onclick="ligar()">Ligar ao vivo</button></div>`;
+  const na=ses?(ses.na_lista||[]):[];
+  const escolha=new Set(ses?ses.escolha||[]:[]);
+  const escolher=ligado&&st.config.modo==='vigia'?`<section class="secao"><h2>Quem gravar agora</h2>
+      <p class="dica" style="margin:-4px 0 12px">${escolha.size?'Gravando só quem você marcou.':'Automático: os mais assistidos.'} Até ${ses?ses.max_lives:2} ao mesmo tempo. Vale na hora.</p>
+      ${na.length?`<div class="escolha">${na.map(l=>`<label class="opcao ${l.gravando?'grav':''}"><input type="checkbox" onchange="S.escolhaSuja=true" data-nome="${esc(l.nome)}" ${escolha.has(l.nome)||(!escolha.size&&l.gravando)?'checked':''}>
+        ${plat(l.plataforma)}<b>${esc(l.nome)}</b><span>${fmtN(l.espectadores)} assistindo${l.gravando?' · gravando':''}</span></label>`).join('')}</div>
+        <div class="lin" style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-pri btn-peq" onclick="salvarEscolha()">Gravar os marcados</button>
+        <button class="btn btn-peq" onclick="salvarEscolha(true)">Voltar ao automático</button></div>`
+      :'<div class="vazio">Ninguém da sua lista está ao vivo em GTA VI agora.</div>'}</section>`:'';
   const cards=lives.length?`<div class="lives">${lives.map(l=>{
       const pct=Math.min(100,(l.nota||0)*100), lim=(l.limiar||0.4)*100;
       return `<article class="live"><div class="t">${plat(l.plataforma)}<b>${esc(l.label.replace(/ \(.*\)$/,''))}</b><span class="num" style="color:var(--suave)">${fmtN(l.espectadores)} assistindo</span></div>
-        <div class="linha"><span>Estado <b>${esc(l.estado)}</b></span><span>Buffer <b>${mmss(l.buffer_s)}</b></span>
+        <div class="linha"><span>Estado <b>${esc(l.estado)}</b></span><span>Gravado <b>${mmss(l.buffer_s)}</b></span>
           <span>Chat <b>${l.chat_min==null?'sem chat':fmtN(l.chat_min)+'/min'}</b></span></div>
         ${l.aquecendo_s>0?`<p class="dica">Aquecendo: começa a cortar sozinho em ${l.aquecendo_s} s.</p>`
           :`<div class="medidor" title="Nota agora e o limite para cortar"><i style="width:${pct}%"></i><s style="left:${lim}%"></s></div>
@@ -356,13 +378,21 @@ function vAoVivo(){
         ${l.erro?`<p class="dica ruim-txt">${esc(l.erro)}</p>`:''}
         <div class="rod"><span><a href="${esc(l.url)}" target="_blank" rel="noopener">Abrir a live</a></span>
           <button class="btn btn-pri btn-peq" onclick="cortar(${l.indice})">Cortar agora</button></div></article>`}).join('')}</div>`
-    :(ligado?'<div class="vazio">Ninguém gravando ainda. Assim que um streamer da lista entrar ao vivo em GTA VI, ele aparece aqui.</div>':'');
+    :(ligado?'<div class="vazio">Ninguém gravando ainda.</div>':'');
   $('#view').innerHTML=`<div class="cab"><div><h1>Ao vivo</h1><p class="sub">Grava as lives e corta sozinho quando o chat e o volume explodem.</p></div></div>
-    ${controle}${cards}
+    ${controle}${escolher}${cards}
     <section class="registro"><h2>Registro</h2><ol id="log-ol">${S.log.slice().reverse().map(e=>`<li class="${e.tipo}"><time>${hora(e.ms)}</time><span>${esc(e.texto)}</span></li>`).join('')||'<li class="info"><time></time><span>Nada ainda.</span></li>'}</ol></section>`;
 }
+function marcarPre(nome,on){S.escolhaPre=S.escolhaPre||new Set();on?S.escolhaPre.add(nome):S.escolhaPre.delete(nome)}
+async function salvarEscolha(auto){
+  const nomes=auto?[]:[...document.querySelectorAll('.escolha input:checked')].map(i=>i.dataset.nome);
+  const max=(S.status&&S.status.sessao&&S.status.sessao.max_lives)||2;
+  if(nomes.length>max){toast(`Marque no máximo ${max}`);return}
+  S.escolhaSuja=false;
+  try{await post('/api/painel/ao-vivo/escolher',{nomes});toast(auto?'Voltou ao automático':'Gravando os marcados');setTimeout(async()=>{await carregarStatus();vAoVivo()},1500)}catch(e){toast(e.message)}
+}
 async function ligar(){
-  const body={modo:S.modo,limiar:S.limiar};
+  const body={modo:S.modo,limiar:S.limiar,max_lives:S.maxLives||2,escolhidos:S.modo==='vigia'?[...(S.escolhaPre||[])]:[]};
   if(S.modo==='links'){S.links=$('#links').value;body.links=S.links.split('\n');body.qualquer_jogo=$('#qj').checked}
   try{await post('/api/painel/ao-vivo/ligar',body);toast('Modo ao vivo ligado');await carregarStatus();render()}catch(e){toast(e.message)}
 }
@@ -426,19 +456,24 @@ function vEditor(){
       ${pronto?`<div class="player"><video id="video" src="/media/${encodeURI(c.id)}?tipo=${v}&r=${c.render_s||0}" controls preload="metadata"></video></div>`
         :`<div class="player" style="display:grid;place-items:center;color:var(--suave);padding:20px;text-align:center">${c.estado==='erro'?'O vídeo falhou. Mude algo em Ajustes e refaça.':'Refazendo o vídeo… esta tela atualiza sozinha.'}</div>`}
       ${pronto?`<div class="acao"><label class="rot" for="titulo">Título do post</label>
-        <select class="campo" id="sugestoes" onchange="$('#titulo').value=this.value">${tit.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
-        <input class="campo" id="titulo" value="${esc(tit[0]||'')}" style="margin-top:6px">
+        <select class="campo" id="sugestoes" onchange="$('#titulo').value=this.value;S.tituloPost[S.edit]=this.value">${tit.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
+        <input class="campo" id="titulo" value="${esc(S.tituloPost[c.id]??tit[0]??'')}" maxlength="100" style="margin-top:6px" oninput="S.tituloPost[S.edit]=this.value">
         <div class="botoes"><button class="btn btn-perigo" onclick="descartar('${esc(c.id)}');location.hash='clipes'">Descartar</button>
         <button class="btn btn-ok" onclick="aprovarEd('${esc(c.id)}')">Aprovar ${vs.length>1?'esta versão':''}</button></div></div>`:''}
     </div>
     <section class="painel-ed">
-      <div class="abas" role="tablist">${[['analise','Análise'],['legenda','Legenda'],['ajustes','Ajustes']].map(([k,t])=>`<button class="${S.aba===k?'on':''}" onclick="S.aba='${k}';vEditor()">${t}</button>`).join('')}</div>
-      <div class="ed-corpo" id="ed-corpo" oninput="marcar()" onchange="marcar()">${S.aba==='analise'?edAnalise(c):S.aba==='legenda'?edLegenda(c):edAjustes(c)}</div>
-      <div class="ed-rod" ${S.aba==='analise'?'hidden':''}><span id="mudancas">Nenhuma mudança</span><button class="btn btn-pri" id="refazer" disabled onclick="refazer()">Refazer vídeo</button></div>
+      <div class="abas" role="tablist">${[['analise','Análise'],['legenda','Legenda'],['ajustes','Ajustes']].map(([k,t])=>`<button data-aba="${k}" class="${S.aba===k?'on':''}" onclick="trocarAba('${k}')">${t}</button>`).join('')}</div>
+      <div class="ed-corpo" id="ed-corpo" oninput="marcar()" onchange="marcar()">
+        <div data-painel="analise" ${S.aba==='analise'?'':'hidden'}>${edAnalise(c)}</div>
+        <div data-painel="legenda" ${S.aba==='legenda'?'':'hidden'}>${edLegenda(c)}</div>
+        <div data-painel="ajustes" ${S.aba==='ajustes'?'':'hidden'}>${edAjustes(c)}</div></div>
+      <div class="ed-rod"><span id="mudancas">Nenhuma mudança</span><button class="btn btn-pri" id="refazer" disabled onclick="refazer()">Refazer vídeo</button></div>
     </section>
   </div>`;
   marcar();
 }
+function trocarAba(k){S.aba=k;document.querySelectorAll('[data-painel]').forEach(d=>d.hidden=d.dataset.painel!==k);
+  document.querySelectorAll('.abas [data-aba]').forEach(b=>b.classList.toggle('on',b.dataset.aba===k))}
 async function aprovarEd(id){
   try{await post(`/api/clips/${encodeURI(id)}/aprovar`,{titulo:$('#titulo').value||'clipe',versao:S.versao[id]||'principal'});
     toast('Aprovado');S.clips=S.clips.filter(x=>x.id!==id);location.hash='clipes'}catch(e){toast(e.message)}
@@ -481,7 +516,7 @@ function edAjustes(c){
       <input class="campo" id="fim" type="number" step="0.1" min="0" value="${p.fim??dur}" aria-label="Fim">
       <button class="btn btn-peq" onclick="agora('fim')">agora</button></div>
       <button class="link" onclick="verOriginal()">Ver o clipe gravado inteiro</button></div>
-    <div class="grupo"><label class="rot" for="gancho">Título dos primeiros segundos</label>
+    <div class="grupo"><label class="rot" for="gancho">Título no vídeo</label>
       <input class="campo" id="gancho" maxlength="80" value="${esc(p.gancho)}" placeholder="Vazio para não mostrar">
       <label class="rot" for="subtitulo" style="margin-top:10px">Linha embaixo do título (entre parênteses)</label>
       <input class="campo" id="subtitulo" maxlength="40" value="${esc(p.subtitulo)}" placeholder="Ex.: caiu no bait do trailer"></div>
@@ -696,7 +731,7 @@ async function ciclo(){
   const editando=document.activeElement&&['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName);
   const tocando=[...document.querySelectorAll('video')].some(v=>!v.paused);
   const sig=JSON.stringify([p,S.status&&S.status.sessao,S.clips.map(c=>[c.id,c.estado,c.render_s]),S.logSeq]);
-  if(sig!==ultimoSig&&!editando&&!tocando&&['inicio','ao-vivo','clipes','editor'].includes(p)){
+  if(sig!==ultimoSig&&!editando&&!tocando&&!(p==='ao-vivo'&&S.escolhaSuja)&&['inicio','ao-vivo','clipes','editor'].includes(p)){
     if(p==='editor'){const c=clipeEditado(); const k=JSON.stringify(c&&[c.estado,c.render_s]); if(k!==S._edK){S._edK=k;render()}}
     else render();
   }

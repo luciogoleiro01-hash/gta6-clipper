@@ -65,7 +65,7 @@ def test_process_clip_writes_meta_without_whisper(tmp_path: Path, monkeypatch: p
     assert meta["estado"] == "pronto"
     assert Path(meta["vertical"]).exists()
     assert meta["credito"] == "@Cross · YouTube"
-    assert "#GTA6" in meta["hashtags"] and "#Cross" in meta["hashtags"]
+    assert "#gta6" in meta["hashtags"] and "#cross" in meta["hashtags"]
     assert "https://www.youtube.com/watch?v=abc" in meta["descricao"]
     assert read_meta(src)["estado"] == "pronto"
     assert 1 <= meta["nota_viral"] <= 99 and meta["curadoria"]["motivos"]
