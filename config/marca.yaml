@@ -39,4 +39,4 @@ limpar_audio: false            # redução de ruído (desligada: deixava a voz e
 versoes: desfocado             # padrão: jogo inteiro com fundo desfocado | camera | ambas
 
 # --- Marca d'água (o MARCA_DAGUA do .env tem prioridade) ---
-marca_dagua: "@gtclipsbr"
+marca_dagua: "@gtheftclipsbr"

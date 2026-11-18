@@ -76,10 +76,10 @@ def test_marca_update_keeps_comments_and_rejects_bad_values(tmp_path: Path, cfg:
     c = TestClient(create_app(tmp_path))
     before = (cfg / "marca.yaml").read_text(encoding="utf-8")
     comments = [ln for ln in before.splitlines() if ln.lstrip().startswith("#")]
-    r = c.put("/api/painel/marca", json={"duracao_max": 50, "legenda": False, "marca_dagua": "@gtclipsbr"})
+    r = c.put("/api/painel/marca", json={"duracao_max": 50, "legenda": False, "marca_dagua": "@outro_teste"})
     assert r.status_code == 200
     v = c.get("/api/painel/marca").json()["valores"]
-    assert v["duracao_max"] == 50 and v["legenda"] is False and v["marca_dagua"] == "@gtclipsbr"
+    assert v["duracao_max"] == 50 and v["legenda"] is False and v["marca_dagua"] == "@outro_teste"
     after = (cfg / "marca.yaml").read_text(encoding="utf-8")
     assert [ln for ln in after.splitlines() if ln.lstrip().startswith("#")] == comments
     assert c.put("/api/painel/marca", json={"versoes": "todas"}).status_code == 422
