@@ -24,7 +24,8 @@ class StreamSignals:
         self.dir = work_dir
         self.lexicon = lexicon
         self.has_chat = platform in ("twitch", "youtube")
-        self.scorer = Scorer(threshold=threshold, warmup_s=warmup_s, has_chat=self.has_chat)
+        self.scorer = Scorer(threshold=threshold, warmup_s=warmup_s, has_chat=self.has_chat,
+                             delay_s=20.0 if platform == "youtube" else 8.0)
         self.chat_total = 0
         self._chat_times: list[int] = []
         self._last_by_user: dict[str, tuple[str, int]] = {}

@@ -6,9 +6,12 @@ escreve uma linha JSON por lote de mensagens; aqui lemos o arquivo conforme ele 
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
+import time
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -58,23 +61,41 @@ def parse_youtube_chat_line(line: str) -> list[tuple[int, str, str]]:
 
 
 class YouTubeChatTail:
-    """Roda o yt-dlp em segundo plano e devolve mensagens novas a cada `poll()`."""
+    """Roda o yt-dlp em segundo plano e devolve mensagens novas a cada `poll()`.
 
-    def __init__(self, url: str, out_dir: Path) -> None:
+    Em lives, o yt-dlp às vezes baixa só o lote inicial do chat e termina (visto em 18/11 com o Gameplayrj:
+    "chat 0/min" depois do primeiro minuto). Por isso, quando o processo termina, ele é reiniciado a cada
+    `restart_s` segundos num arquivo novo, e as mensagens repetidas entre um arquivo e outro são descartadas.
+    """
+
+    def __init__(self, url: str, out_dir: Path, restart_s: float = 8.0) -> None:
         self.url = url
         self.dir = out_dir
         self.dir.mkdir(parents=True, exist_ok=True)
+        self.restart_s = restart_s
         self._proc: subprocess.Popen | None = None
+        self._run = 0
+        self._started = 0.0
         self._pos = 0
         self._path: Path | None = None
         self._buf = ""
+        self._seen: set[tuple[int, str, str]] = set()
+        self._seen_order: deque[tuple[int, str, str]] = deque()
+        self.restarts = 0
 
     def start(self) -> None:
+        self._run += 1
+        self._path, self._pos, self._buf = None, 0, ""
+        for old in self.dir.glob("chat_*.live_chat.json*"):  # arquivos de rodadas anteriores
+            if not old.name.startswith(f"chat_{self._run}."):
+                with contextlib.suppress(OSError):
+                    old.unlink()
         log = (self.dir / "chat-ytdlp.log").open("w", encoding="utf-8")
         self._proc = subprocess.Popen(
             [*py_module("yt_dlp"), "--skip-download", "--write-subs", "--sub-langs", "live_chat",
-             "--no-warnings", "-o", str(self.dir / "chat.%(ext)s"), self.url],
+             "--no-warnings", "-o", str(self.dir / f"chat_{self._run}.%(ext)s"), self.url],
             stdout=log, stderr=log, creationflags=_NO_WINDOW)
+        self._started = time.monotonic()
 
     def stop(self) -> None:
         if self._proc and self._proc.poll() is None:
@@ -90,12 +111,25 @@ class YouTubeChatTail:
     def _find(self) -> Path | None:
         if self._path and self._path.exists():
             return self._path
-        cands = sorted(self.dir.glob("chat*.live_chat.json*"), key=lambda p: p.stat().st_mtime, reverse=True)
-        self._path = cands[0] if cands else None
-        self._pos = 0
+        cands = sorted(self.dir.glob(f"chat_{self._run}.live_chat.json*"), key=lambda p: p.stat().st_mtime,
+                       reverse=True)
+        if cands and cands[0] != self._path:
+            self._path, self._pos, self._buf = cands[0], 0, ""
         return self._path
 
-    def poll(self) -> list[tuple[int, str, str]]:
+    def _new(self, msgs: list[tuple[int, str, str]]) -> list[tuple[int, str, str]]:
+        out = []
+        for m in msgs:
+            if m in self._seen:
+                continue
+            self._seen.add(m)
+            self._seen_order.append(m)
+            out.append(m)
+        while len(self._seen_order) > 20000:
+            self._seen.discard(self._seen_order.popleft())
+        return out
+
+    def _read(self) -> list[tuple[int, str, str]]:
         path = self._find()
         if not path:
             return []
@@ -112,3 +146,14 @@ class YouTubeChatTail:
         for line in lines:
             out += parse_youtube_chat_line(line)
         return out
+
+    def poll(self) -> list[tuple[int, str, str]]:
+        msgs = self._read()
+        if self._proc is not None and self._proc.poll() is not None:
+            if self._buf.strip():  # última linha sem \n
+                msgs += parse_youtube_chat_line(self._buf)
+                self._buf = ""
+            if time.monotonic() - self._started >= self.restart_s:
+                self.restarts += 1
+                self.start()
+        return self._new(msgs)

@@ -124,3 +124,47 @@ def test_audio_only_stream_needs_stronger_signal() -> None:
         sc.add_audio(s * 1000, -30 + rng.uniform(-1.5, 1.5))
     cands = [c for s in range(0, 400) if (c := sc.tick(s * 1000 + 999))]
     assert len(cands) == 1 and set(cands[0].signals) == {"audio_peak"}
+
+
+def test_scorer_delay_waits_for_late_audio() -> None:
+    """18/11: o volume de cada pedaço chega segundos depois; com atraso de avaliação ele entra na conta."""
+    from clipper.signals.scorer import Scorer
+
+    s = Scorer(has_chat=False, warmup_s=0, delay_s=8.0)
+    for t in range(0, 60_000, 2000):
+        s.add_audio(t, -30.0)
+    s.tick(60_000)
+    s.add_audio(52_000, -5.0)               # pedaço de 52 s medido só agora, 8 s depois
+    s.tick(61_000)
+    assert s.last_z.get("audio_peak", 0) > 2
+
+
+def test_youtube_chat_restarts_and_dedupes(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    from clipper.signals import chat_youtube
+
+    def line(ts: int, txt: str) -> str:
+        return json.dumps({"replayChatItemAction": {"actions": [{"addChatItemAction": {"item": {
+            "liveChatTextMessageRenderer": {"message": {"runs": [{"text": txt}]}, "timestampUsec": str(ts * 1000),
+                                            "authorName": {"simpleText": "fulano"}}}}}]}})
+
+    batches = [[line(1000, "oi"), line(2000, "kkkk")], [line(2000, "kkkk"), line(3000, "caraca")], [], []]
+
+    class FakeProc:
+        def __init__(self, cmd, **kw):  # type: ignore[no-untyped-def]
+            out = cmd[cmd.index("-o") + 1].replace("%(ext)s", "live_chat.json")
+            with open(out, "w", encoding="utf-8") as f:
+                f.write("\n".join(batches.pop(0)) + "\n")
+
+        def poll(self) -> int:
+            return 0  # terminou logo (o defeito visto ao vivo)
+
+    monkeypatch.setattr(chat_youtube.subprocess, "Popen", FakeProc)
+    tail = chat_youtube.YouTubeChatTail("https://y/x", tmp_path, restart_s=0)
+    tail.start()
+    first = tail.poll()
+    assert [m[2] for m in first] == ["oi", "kkkk"] and tail.restarts == 1
+    second = tail.poll()
+    assert [m[2] for m in second] == ["caraca"]              # "kkkk" repetido no 2º lote é descartado
+    assert not list(tmp_path.glob("chat_1.*"))               # arquivo da rodada anterior apagado

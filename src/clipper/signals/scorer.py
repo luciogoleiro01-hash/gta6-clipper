@@ -44,10 +44,15 @@ class _Baseline:
 class Scorer:
     def __init__(self, weights: dict[str, float] | None = None, threshold: float = 0.55, release: float = 0.35,
                  audio_only_threshold: float = 0.7, warmup_s: int = 120, baseline_s: int = 300,
-                 min_gap_s: int = 45, max_open_s: int = 40, window_s: int = 5, has_chat: bool = True) -> None:
+                 min_gap_s: int = 45, max_open_s: int = 40, window_s: int = 5, has_chat: bool = True,
+                 delay_s: float = 0.0) -> None:
         self.weights = dict(weights or DEFAULT_WEIGHTS)
         self.threshold = threshold if has_chat else audio_only_threshold
         self.release = release
+        # Atraso de avaliação: o chat do YouTube chega em lotes de ~10–20 s e o volume de cada pedaço só é medido
+        # alguns segundos depois de gravado. Avaliar "agora − atraso" faz chat e volume do mesmo instante chegarem
+        # juntos (18/11: sem isso o volume ficou zerado em 93% dos segundos no notebook).
+        self.delay_ms = int(delay_s * 1000)
         self.warmup_ms = warmup_s * 1000
         self.min_gap_ms, self.max_open_ms = min_gap_s * 1000, max_open_s * 1000
         self.window = window_s
@@ -80,6 +85,7 @@ class Scorer:
     # ---------- relógio ----------
     def tick(self, now_ms: int) -> Candidate | None:
         """Chamar 1x por segundo. Retorna um candidato quando um momento termina."""
+        now_ms -= self.delay_ms
         sec = now_ms // 1000 - 1  # último segundo completo
         zs: dict[str, float] = {}
         if self.has_chat:
