@@ -111,3 +111,32 @@ def test_panel_script_is_valid_javascript(tmp_path: Path) -> None:
     js.write_text(_js(), encoding="utf-8")
     r = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_choose_streamers_validation(tmp_path: Path, cfg: Path) -> None:
+    c = TestClient(create_app(tmp_path))
+    assert c.post("/api/painel/ao-vivo/escolher", json={"nomes": ["Ninguém"]}).status_code == 422
+    assert c.post("/api/painel/ao-vivo/escolher", json={"nomes": ["Paulinho o LOKO"]}).status_code == 409  # desligado
+    r = c.post("/api/painel/ao-vivo/ligar", json={"modo": "vigia", "escolhidos": ["Fulano Inventado"]})
+    assert r.status_code == 422
+    assert c.post("/api/painel/ao-vivo/ligar", json={"modo": "vigia", "max_lives": 9}).status_code == 422
+
+
+def test_session_choice_filters_targets(tmp_path: Path) -> None:
+    from clipper.discovery.watchlist import ChannelStatus, WatchEntry
+    from clipper.live import LiveSession
+
+    entries = [WatchEntry(nome=n, twitch=[n.lower()]) for n in ("A", "B", "C")]
+    s = LiveSession(tmp_path, 2, entries=entries, render=False, auto=False, echo=lambda *_: None)
+    for ch, v in (("a", 900), ("b", 500), ("c", 100)):
+        s._status[("twitch", ch)] = ChannelStatus("twitch", ch, "live", True, viewers=v, url=f"https://twitch.tv/{ch}")
+    started: list[str] = []
+    s._start = lambda t: started.append(t.key)  # type: ignore[assignment]
+    s._apply_wanted()
+    assert started[:2] == ["twitch:a", "twitch:b"]          # automático: os mais assistidos
+    started.clear()
+    s.chosen = {"C"}
+    s._apply_wanted(immediate=True)
+    assert started == ["twitch:c"]                          # escolha do operador
+    snap = s.snapshot()
+    assert {x["nome"] for x in snap["na_lista"]} == {"A", "B", "C"} and snap["escolha"] == ["C"]

@@ -19,7 +19,7 @@ from clipper.postprocess import transcriber
 from clipper.postprocess.captions import W_, blocks_of, words_from_lines
 from clipper.postprocess.curation import curate
 from clipper.postprocess.style import load_style
-from clipper.postprocess.titles import credit_text, streamer_name, suggest
+from clipper.postprocess.titles import PLATFORM_LABEL, credit_text, streamer_name, suggest
 from clipper.postprocess.vertical import RenderError, RenderPlan, probe_media, render_plan
 
 LAYOUTS = ("auto", "stack", "follow", "blur", "center")
@@ -116,9 +116,18 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
         "layout": info["layout"], "render_s": round(time.time() - t0, 1),
     })
     sug = suggest(meta.get("streamer", ""), meta.get("plataforma", ""), meta.get("origem", ""), transcript)
-    gancho = (plano.get("gancho") or "").strip()
-    if gancho:
-        sug["titulos"] = [gancho.capitalize()] + [t for t in sug["titulos"] if t.lower() != gancho.lower()]
+    cur_meta = meta.get("curadoria") or {}
+    from clipper.postprocess import viral
+
+    kind = cur_meta.get("momento") or None
+    nome = streamer_name(meta.get("streamer", ""))
+    ia_title = str(cur_meta.get("titulo") or "").strip() if cur_meta.get("fonte") not in (None, "regras") else ""
+    sug["titulos"] = list(dict.fromkeys(([ia_title] if ia_title else []) + viral.titles_for(kind, nome)))
+    textos = viral.post_texts(nome, PLATFORM_LABEL.get(meta.get("plataforma", ""), meta.get("plataforma", "")),
+                              meta.get("origem", ""), kind, sug["titulos"][0])
+    sug["descricao"] = textos["youtube"]
+    sug["legenda_tiktok"] = textos["tiktok"]
+    sug["hashtags"] = viral.hashtags(nome, "tiktok")
     meta.update(sug)
     if style.capa:
         try:
@@ -130,8 +139,29 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
 
 
 def make_covers(clip: Path, meta: dict, plano: dict) -> dict:
-    """Capas do YouTube e do TikTok com o rosto do streamer e o gancho (ou o texto escolhido para a capa)."""
+    """Capa no estilo KaBuM: o próprio quadro do vertical (rosto + título branco), no momento de rosto mais nítido
+    e expressivo, fora da abertura e do zoom. Sem título fixo no vídeo, usa a capa montada (thumbnail.py)."""
+    import subprocess
+
     from clipper.postprocess import thumbnail
+    from clipper.tools import ffmpeg_path
+
+    vertical = Path(meta.get("vertical") or variant_path(clip, "principal"))
+    info = meta.get("render") or {}
+    if vertical.exists() and info.get("titulo_fixo"):
+        dur = float(info.get("duracao_s") or 0) or 10.0
+        lo, hi = (0.9 if info.get("aviso_spoiler") else 0.3), max(1.0, dur - 0.5)
+        shot = thumbnail.pick_shot(vertical, lo, hi, samples=20)
+        t = shot.t
+        z = info.get("zoom_reacao")
+        if z and z[0] - 0.2 <= t <= z[1] + 0.2:   # o zoom não tem título: pega um pouco antes
+            t = max(lo, z[0] - 0.8)
+        out = vertical.with_suffix(".capa_vertical.jpg")
+        r = subprocess.run([ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{t:.2f}",
+                            "-i", str(vertical), "-frames:v", "1", "-q:v", "2", str(out)],
+                           capture_output=True, timeout=60)
+        if r.returncode == 0 and out.exists():
+            return {"tiktok": str(out), "youtube": str(out), "tempo_s": round(t, 2)}
     from clipper.postprocess.captions import is_keyword
     from clipper.postprocess.vertical import choose_layout_full
 
@@ -163,9 +193,11 @@ def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper
         meta["aviso_legenda"] = "faster-whisper não instalado: clipe sem legenda"
     t1 = time.time()
     duration, _ = probe_media(clip)
+    from clipper.postprocess.viral import chat_texts
+
     cur = curate(words, duration, _peak(meta, duration), signal=meta.get("nota"), gatilho=meta.get("gatilho"),
                  nome=streamer_name(label), min_dur=style.duracao_min, max_dur=style.duracao_max,
-                 smart=style.corte_inteligente)
+                 smart=style.corte_inteligente, chat=chat_texts(meta.get("chat")))
     meta.update({"credito": credit_text(label, platform), "modelo_legenda": whisper_model,
                  "transcricao_s": round(t1 - t0, 1), "curadoria": cur.to_meta(), "nota_viral": cur.nota,
                  "duracao_original_s": round(duration, 2)})

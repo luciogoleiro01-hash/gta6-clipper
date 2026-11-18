@@ -73,14 +73,14 @@ class LiveController:
         return self.thread is not None and self.thread.is_alive()
 
     def start(self, modo: str = "vigia", links: list[str] | None = None, limiar: float = 0.40,
-              max_lives: int | None = None, qualquer_jogo: bool = False) -> None:
+              max_lives: int | None = None, qualquer_jogo: bool = False, escolhidos: list[str] | None = None) -> None:
         if self.running:
             raise RuntimeError("o modo ao vivo já está ligado")
         from clipper.tools import kill_children_on_exit
 
         kill_children_on_exit()
         self.config = {"modo": modo, "links": links or [], "limiar": limiar, "max_lives": max_lives,
-                       "qualquer_jogo": qualquer_jogo}
+                       "qualquer_jogo": qualquer_jogo, "escolhidos": escolhidos or []}
         self.error = None
         self.session = None
         self.started_ms = int(time.time() * 1000)
@@ -129,6 +129,8 @@ class LiveController:
                                        threshold=float(cfg.get("limiar") or 0.40),
                                        render_workers=prof.render_workers, whisper_model=prof.whisper_model,
                                        echo=self.log)
+            if cfg.get("escolhidos"):
+                self.session.chosen = set(cfg["escolhidos"])
             await self.session.run(None)
         self.log("Modo ao vivo desligado.")
 
@@ -141,6 +143,14 @@ class LiveController:
                 s.stop()
         if self.thread is not None:
             self.thread.join(timeout=wait)
+
+    def choose(self, names: list[str]) -> None:
+        """Quem gravar entre os que estão ao vivo (vazio = automático). Vale na hora."""
+        s, loop = self.session, self.loop
+        if not self.running or s is None or loop is None:
+            raise RuntimeError("o modo ao vivo está desligado")
+        self.config["escolhidos"] = list(names)
+        loop.call_soon_threadsafe(s.set_chosen, list(names))
 
     def cut(self, indice: int) -> None:
         s, loop = self.session, self.loop

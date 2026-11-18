@@ -73,6 +73,11 @@ class LiveStart(BaseModel):
     limiar: float = 0.40
     max_lives: int | None = None
     qualquer_jogo: bool = False
+    escolhidos: list[str] = []      # nomes da lista de vigia; vazio = os mais assistidos
+
+
+class Choose(BaseModel):
+    nomes: list[str] = []
 
 
 class CutNow(BaseModel):
@@ -315,9 +320,27 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
             raise HTTPException(422, "cole pelo menos um link de live")
         if not 0.1 <= body.limiar <= 0.95:
             raise HTTPException(422, "a nota mínima vai de 0,10 a 0,95")
+        if body.max_lives is not None and not 1 <= body.max_lives <= 4:
+            raise HTTPException(422, "grave de 1 a 4 lives ao mesmo tempo")
+        nomes = {e["nome"] for e in pn.read_vigia()}
+        fora = [n for n in body.escolhidos if n not in nomes]
+        if fora:
+            raise HTTPException(422, f"não está na lista de streamers: {', '.join(fora)}")
         try:
             controller.start(body.modo, [x.strip() for x in body.links if x.strip()], body.limiar, body.max_lives,
-                             body.qualquer_jogo)
+                             body.qualquer_jogo, body.escolhidos)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+        return {"ok": True}
+
+    @app.post("/api/painel/ao-vivo/escolher")
+    def live_choose(body: Choose) -> dict:
+        nomes = {e["nome"] for e in pn.read_vigia()}
+        fora = [n for n in body.nomes if n not in nomes]
+        if fora:
+            raise HTTPException(422, f"não está na lista de streamers: {', '.join(fora)}")
+        try:
+            controller.choose(body.nomes)
         except RuntimeError as e:
             raise HTTPException(409, str(e)) from e
         return {"ok": True}

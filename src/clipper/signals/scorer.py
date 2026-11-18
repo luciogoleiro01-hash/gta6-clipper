@@ -43,10 +43,11 @@ class _Baseline:
 
 class Scorer:
     def __init__(self, weights: dict[str, float] | None = None, threshold: float = 0.55, release: float = 0.35,
-                 audio_only_threshold: float = 0.7, warmup_s: int = 120, baseline_s: int = 300,
+                 audio_only_threshold: float = 0.55, warmup_s: int = 120, baseline_s: int = 300,
                  min_gap_s: int = 45, max_open_s: int = 40, window_s: int = 5, has_chat: bool = True,
                  delay_s: float = 0.0) -> None:
         self.weights = dict(weights or DEFAULT_WEIGHTS)
+        self.audio_only_threshold = audio_only_threshold
         self.threshold = threshold if has_chat else audio_only_threshold
         self.release = release
         # Atraso de avaliação: o chat do YouTube chega em lotes de ~10–20 s e o volume de cada pedaço só é medido

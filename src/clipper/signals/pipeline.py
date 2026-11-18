@@ -10,6 +10,7 @@ from pathlib import Path
 
 from clipper.ingest.buffer import Segment
 from clipper.signals.audio import segment_loudness
+from clipper.signals.chat_kick import run_kick_chat
 from clipper.signals.chat_twitch import run_twitch_chat
 from clipper.signals.chat_youtube import YouTubeChatTail
 from clipper.signals.lexicon import Lexicon
@@ -24,7 +25,7 @@ class StreamSignals:
         self.key, self.platform, self.url = key, platform, url
         self.dir = work_dir
         self.lexicon = lexicon
-        self.has_chat = platform in ("twitch", "youtube")
+        self.has_chat = platform in ("twitch", "youtube", "kick")
         self.scorer = Scorer(threshold=threshold, warmup_s=warmup_s, has_chat=self.has_chat,
                              delay_s=20.0 if platform == "youtube" else 8.0)
         self.chat_total = 0
@@ -36,6 +37,7 @@ class StreamSignals:
         self._task: asyncio.Task | None = None
         self._yt: YouTubeChatTail | None = None
         self.started_ms = int(time.time() * 1000)
+        self.notes: list[str] = []
 
     # ---------- ciclo de vida ----------
     def start(self) -> None:
@@ -46,6 +48,13 @@ class StreamSignals:
         elif self.platform == "youtube":
             self._yt = YouTubeChatTail(self.url, self.dir / "chat")
             self._yt.start()
+        elif self.platform == "kick":
+            slug = self.key.split(":", 1)[1]
+            self._task = asyncio.get_running_loop().create_task(
+                run_kick_chat(slug, self.on_chat, self._stop, on_status=self._note))
+
+    def _note(self, text: str) -> None:
+        self.notes.append(text)
 
     def stop(self) -> None:
         self._stop.set()
@@ -74,9 +83,14 @@ class StreamSignals:
         with self._lock:
             return [[round((ts - start_ms) / 1000, 2), u, t] for ts, u, t in self.chat_log if start_ms <= ts <= end_ms]
 
-    def add_segments(self, segs: list[Segment]) -> None:
-        """Mede o volume dos segmentos novos (chamar fora do loop principal: usa ffmpeg)."""
-        for s in segs:
+    def add_segments(self, segs: list[Segment], now_ms: int | None = None) -> None:
+        """Mede o volume dos segmentos novos (chamar fora do loop principal: usa ffmpeg).
+
+        Só os recentes: um atraso grande (fila velha, disco lento) não pode travar as outras lives.
+        """
+        now_ms = now_ms if now_ms is not None else int(time.time() * 1000)
+        fresh = [s for s in segs if now_ms - s.end_ms <= 90_000][-15:]
+        for s in fresh:
             db = segment_loudness(s.path)
             if db is not None:
                 with self._lock:
@@ -87,6 +101,12 @@ class StreamSignals:
         if self._yt:
             for ts, user, text in self._yt.poll():
                 self.on_chat(ts, user, text)
+        # chat que nunca chegou (Kick bloqueada, YouTube sem chat): passa a valer só o volume, com o limite próprio
+        if self.has_chat and self.chat_total == 0 and now_ms - self.started_ms > 180_000:
+            self.has_chat = False
+            with self._lock:
+                self.scorer.has_chat = False
+                self.scorer.threshold = self.scorer.audio_only_threshold
         with self._lock:
             cand = self.scorer.tick(now_ms)
             z = dict(self.scorer.last_z)

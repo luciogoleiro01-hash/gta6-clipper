@@ -37,7 +37,10 @@ def default_texts(meta: dict) -> dict:
     sem_tags = "\n".join(ln for ln in desc.splitlines() if not ln.strip().startswith("#")).strip()
     credito = next((ln for ln in sem_tags.splitlines() if ln.lower().startswith("créditos")), "")
     tiktok_tags = [t for t in tags if t.lower() != "#shorts"] or ["#GTA6"]
-    tiktok = "\n\n".join(x for x in (titulo, credito, " ".join(dict.fromkeys(tiktok_tags + ["#fyp"]))) if x)
+    tiktok = "\n\n".join(x for x in (titulo, credito, " ".join(dict.fromkeys(tiktok_tags))) if x)
+    if meta.get("legenda_tiktok"):   # texto no padrão viral (postprocess/viral.py); o título aprovado vai na 1ª linha
+        linhas = str(meta["legenda_tiktok"]).splitlines()
+        tiktok = "\n".join([titulo] + linhas[1:])
     return {
         "youtube": {"titulo": _clean_title(titulo), "descricao": yt_desc[:YT_DESC_MAX]},
         "tiktok": {"legenda": tiktok[:TIKTOK_MAX]},

@@ -345,7 +345,12 @@ def _graph_layout(layout: str, cam: Box | None, src_w: int, src_h: int, avoid: B
         want = W / th
         cw, ch = (cam.w, int(cam.w / want)) if cam.w / cam.h < want else (int(cam.h * want), cam.h)
         cw, ch = min(cw, cam.w) // 2 * 2, min(ch, cam.h) // 2 * 2
-        cx, cy = cam.x + (cam.w - cw) // 2, cam.y + (cam.h - ch) // 2
+        # corta a base da câmera: é onde os streamers põem "último sub", metas e alertas (18/11, alanzoka)
+        top0 = cam.y + (cam.h - ch) // 2
+        ch2 = int(ch * (1 - CAM_TRIM_BOTTOM)) // 2 * 2
+        cw2 = min(cw, int(ch2 * want)) // 2 * 2
+        cx, cy = cam.x + (cam.w - cw2) // 2, top0
+        cw, ch = cw2, ch2
         gw = min(src_w, int(src_h * W / bh) // 2 * 2)
         gx = gameplay_x(src_w, gw, avoid)
         return (f"{src}split=2[a][b];"
@@ -382,7 +387,8 @@ def watermark_y(layout: str) -> int:
     return WATERMARK_Y
 
 
-ZOOM_MIN_CAM_H = 300   # câmera menor que isso fica borrada no zoom de tela cheia
+ZOOM_MIN_CAM_H = 300    # câmera menor que isso fica borrada no zoom de tela cheia
+CAM_TRIM_BOTTOM = 0.14  # fração de baixo da câmera que fica de fora
 
 
 BUNDLED_FONTS = Path(__file__).resolve().parents[3] / "assets" / "fonts"
@@ -671,7 +677,8 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
             zoom = (round(max(0.0, tp - 0.25), 2), round(min(final_dur, tp + 1.25), 2))
             if layout_graph.endswith("[v0]"):
                 layout_graph = (layout_graph[:-4] + "[v0a]"
-                                + f";[0:v]{pre},crop={zw}:{zh}:{zx}:{area.y},scale={W}:{H}:flags=lanczos{cam_sharpen(zh, H)},setsar=1[zm]"
+                                + f";[0:v]{pre},crop={zw}:{zh}:{zx}:{area.y},"
+                                  f"scale={W}:{H}:flags=lanczos{cam_sharpen(zh, H)},setsar=1[zm]"
                                 + f";[v0a][zm]overlay=0:0:enable='between(t,{zoom[0]},{zoom[1]})'[v0]")
             else:
                 zoom = None
