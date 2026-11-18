@@ -2,7 +2,7 @@
 # Cores em #RRGGBB. Apague uma linha para voltar ao padrão. Depois de mudar, refaça o vertical na revisão.
 
 # --- Legenda ---
-legenda: false                 # estilo Shorts from Brazuka (18/11): sem legenda; o chat aparece no lugar. true liga
+legenda: false                 # estilo KaBuM/Brazuka (18/11): sem legenda. true liga
 legenda_fonte: auto            # auto = Pricedown (pasta fonts) se existir, senão Impact. Ou o nome de uma fonte.
 legenda_tamanho: 86
 legenda_cor: "#FFE600"         # amarelo dos cortes
@@ -15,7 +15,10 @@ legenda_pulo: 114              # "pulo" da palavra ativa, em % (100 = sem pulo)
 
 # --- Gancho (título nos primeiros segundos) ---
 gancho: true
-gancho_estilo: titulo          # titulo = amarelo grande na divisa câmera/jogo, com a linha (entre parênteses) | caixa
+gancho_estilo: fixo            # fixo = branco na divisa câmera/jogo o vídeo todo, com emoji (estilo KaBuM, 18/11)
+                               # titulo = amarelo grande nos primeiros segundos (Brazuka) | caixa
+aviso_spoiler: true            # abertura "AVISO DE SPOILER" de meio segundo
+zoom_reacao: true              # zoom no rosto no pico do áudio
 gancho_segundos: 7
 gancho_tamanho: 116
 gancho_cor_texto: "#FFD21F"    # amarelo do título
@@ -23,7 +26,7 @@ gancho_cor_fundo: "#FFFFFF"    # só no estilo caixa
 gancho_y: 230                  # só no estilo caixa
 
 # --- Chat da live por cima do jogo ---
-chat: true
+chat: false                    # true = chat da live por cima do jogo (estilo Brazuka)
 chat_max: 5                    # mensagens na tela ao mesmo tempo
 chat_tamanho: 34
 

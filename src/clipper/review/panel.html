@@ -642,14 +642,14 @@ async function adicionar(){
 const CAMPOS=[
   ['Legenda',[['legenda','bool','Mostrar legenda'],['legenda_cor','cor','Cor da legenda'],['legenda_cor_ativa','cor','Palavra falada'],['legenda_cor_destaque','cor','Palavras-chave'],
     ['legenda_tamanho','num','Tamanho'],['legenda_palavras_por_bloco','num','Palavras por bloco'],['legenda_karaoke','bool','Destacar a palavra falada']]],
-  ['Título',[['gancho','bool','Mostrar título'],['gancho_estilo','sel:titulo,caixa','Estilo'],['gancho_segundos','num','Segundos na tela'],['gancho_tamanho','num','Tamanho'],['gancho_cor_texto','cor','Cor do texto'],['gancho_cor_fundo','cor','Cor da caixa (estilo caixa)']]],
+  ['Título',[['gancho','bool','Mostrar título'],['gancho_estilo','sel:fixo,titulo,caixa','Estilo'],['aviso_spoiler','bool','Abertura "Aviso de spoiler"'],['zoom_reacao','bool','Zoom no rosto no pico da reação'],['gancho_segundos','num','Segundos na tela'],['gancho_tamanho','num','Tamanho'],['gancho_cor_texto','cor','Cor do texto'],['gancho_cor_fundo','cor','Cor da caixa (estilo caixa)']]],
   ['Chat da live',[['chat','bool','Mostrar o chat por cima do jogo'],['chat_max','num','Mensagens na tela'],['chat_tamanho','num','Tamanho']]],
   ['Capa',[['capa','bool','Gerar capas do YouTube e do TikTok']]],
   ['Corte',[['versoes','sel:desfocado,camera,ambas','Versões de cada corte'],['duracao_min','num','Duração mínima (s)'],['duracao_max','num','Duração máxima (s)'],
     ['corte_inteligente','bool','Começar no início da frase'],['acompanhar_rosto','bool','Seguir o rosto'],['tirar_pausas','bool','Tirar pausas'],['emojis','bool','Emojis']]],
   ['Marca d\'água',[['marca_dagua','txt','Seu @']]],
 ];
-const ROT_VERSOES={desfocado:'Só fundo desfocado',camera:'Câmera em cima (sem câmera: desfocado)',ambas:'As duas',titulo:'Amarelo grande, sem caixa',caixa:'Texto numa caixa'};
+const ROT_VERSOES={desfocado:'Só fundo desfocado',camera:'Câmera em cima (sem câmera: desfocado)',ambas:'As duas',fixo:'Branco na divisa, o vídeo todo (KaBuM)',titulo:'Amarelo nos primeiros segundos (Brazuka)',caixa:'Texto numa caixa'};
 async function vVisual(){
   if(!S.marca){try{S.marca=await api('/api/painel/marca')}catch(e){toast(e.message);return}}
   const v=S.marca.valores;

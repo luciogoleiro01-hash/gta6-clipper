@@ -24,7 +24,7 @@ from clipper.tools import ffmpeg_has_encoder, ffmpeg_path
 W, H = 1080, 1920
 VIDEO_H = 608  # 1080 × 9/16
 VIDEO_Y = (H - VIDEO_H) // 2
-TOP_H = 960    # facecam no layout stack: meio a meio, como os cortes de podcast/react
+TOP_H = 830    # facecam no layout stack: ~43% da tela, como os cortes da KaBuM (18/11)
 BOTTOM_H = H - TOP_H
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
@@ -241,7 +241,7 @@ def choose_layout(src: Path) -> tuple[str, Box | None]:
 
 
 def top_height(cam: Box | None = None) -> int:
-    """Câmera em cima ocupando metade da tela (estilo de referência do operador, 17/11)."""
+    """Câmera em cima ocupando ~43% da tela (estilo KaBuM, referência do operador em 18/11)."""
     return TOP_H
 
 
@@ -369,8 +369,11 @@ def watermark_y(layout: str) -> int:
     if layout == "blur":
         return VIDEO_Y + 22
     if layout == "stack":
-        return TOP_H - 52
+        return 34          # topo da câmera: a divisa é do título
     return WATERMARK_Y
+
+
+ZOOM_MIN_CAM_H = 300   # câmera menor que isso fica borrada no zoom de tela cheia
 
 
 BUNDLED_FONTS = Path(__file__).resolve().parents[3] / "assets" / "fonts"
@@ -639,11 +642,44 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     pre = f"fps={plan.fps}"
     if cutting:
         pre += f",select='{cleanup.select_expr(segs)}',setpts=N/{plan.fps}/TB"
-    graph = (_graph_layout(layout, cam, src_w, src_h, area, pre=pre + ",", cam_cmd=cam_cmd)
+    layout_graph = _graph_layout(layout, cam, src_w, src_h, area, pre=pre + ",", cam_cmd=cam_cmd)
+
+    # zoom no rosto no pico da reação (o crédito continua por cima: vem depois no grafo, Art. III)
+    zoom = None
+    if style.zoom_reacao and layout == "stack" and area is not None and area.h >= ZOOM_MIN_CAM_H and final_dur >= 8:
+        from clipper.postprocess.headline import loudest_moment
+
+        peak = loudest_moment(src, start, dur, ffmpeg_path())
+        tp = remap(peak) if peak is not None else None
+        if tp is not None and 1.5 <= tp <= final_dur - 1.5:
+            zh = area.h // 2 * 2
+            zw = int(zh * 9 / 16) // 2 * 2
+            if zw > area.w:
+                zw = area.w // 2 * 2
+                zh = int(zw * 16 / 9) // 2 * 2
+            fx = (cam.x + cam.w / 2) if cam is not None else area.x + area.w / 2
+            zx = int(min(max(area.x, fx - zw / 2), area.x + area.w - zw))
+            zoom = (round(max(0.0, tp - 0.25), 2), round(min(final_dur, tp + 1.25), 2))
+            if layout_graph.endswith("[v0]"):
+                layout_graph = (layout_graph[:-4] + "[v0a]"
+                                + f";[0:v]{pre},crop={zw}:{zh}:{zx}:{area.y},scale={W}:{H}:flags=lanczos,setsar=1[zm]"
+                                + f";[v0a][zm]overlay=0:0:enable='between(t,{zoom[0]},{zoom[1]})'[v0]")
+            else:
+                zoom = None
+    graph = (layout_graph
              + _graph_text(credit_file.name, find_font(), mark_name, watermark_y(layout))
              + _graph_subs(ass_name, fontsdir))
     last = "v2"
     inputs: list[str] = []
+    n_in = 0
+
+    def add_png(path: Path, x: str, y: str, enable: str) -> None:
+        nonlocal graph, last, n_in
+        n_in += 1
+        inputs.extend(["-loop", "1", "-t", f"{final_dur:.3f}", "-i", str(path)])
+        idx = len(cues) + n_in
+        graph += f";[{idx}:v]format=rgba[p{n_in}];[{last}][p{n_in}]overlay=x={x}:y={y}:enable='{enable}'[q{n_in}]"
+        last = f"q{n_in}"
     for k, c in enumerate(cues):
         idx = k + 1
         inputs += ["-i", str(c.path)]
@@ -652,6 +688,25 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
                   f"[{last}][e{k}]overlay=x=(W-w)/2:y='{emoji_y}-36*max(0\\,1-(t-{a:.2f})*6)':"
                   f"enable='between(t,{a:.2f},{b:.2f})'[o{k}]")
         last = f"o{k}"
+    headline_on = bool(plan.hook and style.gancho and style.gancho_estilo == "fixo")
+    if headline_on:
+        from clipper.postprocess.headline import headline_png
+
+        png = headline_png(plan.hook or "", workdir / f"{out.stem}.titulo.png")
+        from PIL import Image
+
+        ph = Image.open(png).height
+        hy = {"stack": TOP_H - ph // 2, "blur": VIDEO_Y - ph - 30}.get(layout, 300)
+        en = f"not(between(t,{zoom[0]},{zoom[1]}))" if zoom else "1"
+        add_png(png, "0", str(hy), en)
+    if style.aviso_spoiler and final_dur > 4:
+        from clipper.postprocess.headline import spoiler_png
+
+        sp = workdir / "_fontes" / "aviso_spoiler.png"
+        sp.parent.mkdir(exist_ok=True)
+        if not sp.exists():
+            spoiler_png(sp)
+        add_png(sp, "0", "0", "lt(t,0.6)")
     graph += f";[{last}]format=yuv420p[v]"
     audio: list[str] = []
     if has_audio:
@@ -671,6 +726,8 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     return {"layout": layout, "inicio_s": round(start, 2), "fim_s": round(end, 2), "duracao_s": round(final_dur, 2),
             "acompanhou_rosto": tracked, "emojis": [c.code for c in cues], "pausas_cortadas": len(segs) - 1,
             "legenda": bool(captions_on and words), "chat_mensagens": len(chat_msgs),
+            "titulo_fixo": headline_on, "zoom_reacao": list(zoom) if zoom else None,
+            "aviso_spoiler": bool(style.aviso_spoiler and final_dur > 4),
             "fonte_legenda": font_desc, "avisos_marca": list(style.avisos)}
 
 
