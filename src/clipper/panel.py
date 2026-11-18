@@ -26,6 +26,7 @@ VIGIA_HEADER = """# Lista de vigia — streamers que queremos acompanhar no lan�
 # youtube: IDs de canal (UC...). twitch / kick: login do canal.
 # permissao_clipar: sim | nao | verificar  (ver docs/compliance.md)
 # prioridade: alta | normal | baixa (opcional). Sem prioridade, grava quem tem mais espectadores.
+# idioma: pt | en | es (opcional). Diferente de pt: a legenda do clipe sai traduzida para português.
 """
 
 
@@ -237,6 +238,10 @@ def validate_streamer(item: dict) -> dict:
     out["permissao_clipar"] = perm if perm in ("sim", "nao", "verificar") else "verificar"
     if item.get("prioridade") not in (None, "", "normal", 0):
         out["prioridade"] = item["prioridade"]
+    from clipper.discovery.watchlist import norm_idioma
+
+    if norm_idioma(item.get("idioma")) != "pt":
+        out["idioma"] = norm_idioma(item.get("idioma"))
     if str(item.get("nota") or "").strip():
         out["nota"] = str(item["nota"]).strip()[:400]
     return out
@@ -323,6 +328,12 @@ def system_report() -> dict:
     except Exception as e:  # noqa: BLE001
         quality = [f"não foi possível ler: {e}"]
     free = shutil.disk_usage(ROOT).free // (1024 ** 3)
+    try:
+        from clipper.postprocess import curation
+
+        ia = {"via": curation.provider(), "ollama_modelo": curation._ollama_model()}
+    except Exception:  # noqa: BLE001
+        ia = {"via": "regras", "ollama_modelo": None}
     return {"ffmpeg": ff, "encoder": "placa AMD (h264_amf)" if "h264_amf" in " ".join(video_encoder()) else "CPU",
             "threads": prof.threads, "max_lives": prof.max_lives, "modelo_legenda": prof.whisper_model,
-            "chaves": keys, "qualidade": quality, "disco_livre_gb": int(free)}
+            "chaves": keys, "qualidade": quality, "disco_livre_gb": int(free), "ia": ia}

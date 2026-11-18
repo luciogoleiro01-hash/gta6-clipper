@@ -192,6 +192,7 @@ label.rot{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .opcao input{accent-color:var(--laranja);width:18px;height:18px}
 .opcao b{flex:0 0 auto}.opcao span{color:var(--suave);font-size:12px;margin-left:auto;text-align:right}
 .opcao.grav{border-color:var(--ao-vivo)}
+.opcao.off{cursor:default;opacity:.55}
 
 /* tabelas */
 table{width:100%;border-collapse:collapse}
@@ -360,13 +361,17 @@ function vAoVivo(){
       <button class="btn btn-pri" onclick="ligar()">Ligar ao vivo</button></div>`;
   const na=ses?(ses.na_lista||[]):[];
   const escolha=new Set(ses?ses.escolha||[]:[]);
+  const fora=ses?(ses.fora_do_ar||[]):[];
   const escolher=ligado&&st.config.modo==='vigia'?`<section class="secao"><h2>Quem gravar agora</h2>
-      <p class="dica" style="margin:-4px 0 12px">${escolha.size?'Gravando só quem você marcou.':'Automático: os mais assistidos.'} Até ${ses?ses.max_lives:2} ao mesmo tempo. Vale na hora.</p>
+      <p class="dica" style="margin:-4px 0 12px">${escolha.size?'Gravando só quem você marcou.':'Automático: os mais assistidos.'} Até ${ses?ses.max_lives:2} ao mesmo tempo, entre quem está ao vivo em GTA VI. Vale na hora.</p>
       ${na.length?`<div class="escolha">${na.map(l=>`<label class="opcao ${l.gravando?'grav':''}"><input type="checkbox" onchange="S.escolhaSuja=true" data-nome="${esc(l.nome)}" ${escolha.has(l.nome)||(!escolha.size&&l.gravando)?'checked':''}>
         ${plat(l.plataforma)}<b>${esc(l.nome)}</b><span>${fmtN(l.espectadores)} assistindo${l.gravando?' · gravando':''}</span></label>`).join('')}</div>
         <div class="lin" style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-pri btn-peq" onclick="salvarEscolha()">Gravar os marcados</button>
         <button class="btn btn-peq" onclick="salvarEscolha(true)">Voltar ao automático</button></div>`
-      :'<div class="vazio">Ninguém da sua lista está ao vivo em GTA VI agora.</div>'}</section>`:'';
+      :'<div class="vazio">Ninguém da sua lista está ao vivo em GTA VI agora.</div>'}
+      ${fora.length?`<p class="dica" style="margin:14px 0 6px">Não dá para marcar agora (entram aqui sozinhos quando abrirem GTA VI):</p>
+        <div class="escolha">${fora.map(f=>`<div class="opcao off"><b>${esc(f.nome)}</b><span>${esc(f.motivo)}</span></div>`).join('')}</div>`:''}
+      <p class="dica" style="margin-top:10px">Falta alguém? Adicione em <a href="#streamers">Streamers</a>.</p></section>`:'';
   const cards=lives.length?`<div class="lives">${lives.map(l=>{
       const pct=Math.min(100,(l.nota||0)*100), lim=(l.limiar||0.4)*100;
       return `<article class="live"><div class="t">${plat(l.plataforma)}<b>${esc(l.label.replace(/ \(.*\)$/,''))}</b><span class="num" style="color:var(--suave)">${fmtN(l.espectadores)} assistindo</span></div>
@@ -502,7 +507,11 @@ function linhaLeg(a,b,txt){
 function edLegenda(c){
   const ini0=(c.plano||{}).inicio||0;
   const ls=(c.legenda_blocos||[]).map(b=>linhaLeg(b[0]-ini0,b[1]-ini0,b[2])).join('');
-  return `<p class="dica" style="margin:0 0 10px">Tempos do vídeo vertical. Clique no tempo para ir até ele; a linha na tela fica destacada.</p>
+  const nomeId={en:'inglês',es:'espanhol'};
+  const trad=c.traducao?`<p class="dica ok-txt" style="margin:0 0 6px">Legenda traduzida do ${nomeId[c.traducao.de]||c.traducao.de} (${esc(c.traducao.via)}). Confira antes de aprovar: tradução automática erra gíria.</p>`
+    :(c.aviso_traducao?`<p class="dica ruim-txt" style="margin:0 0 6px">${esc(c.aviso_traducao)}</p>`:'');
+  const orig=c.transcricao_original?`<details style="margin:0 0 10px"><summary class="dica">Ver o que foi falado no original</summary><p class="dica">${esc(c.transcricao_original)}</p></details>`:'';
+  return `${trad}${orig}<p class="dica" style="margin:0 0 10px">Tempos do vídeo vertical. Clique no tempo para ir até ele; a linha na tela fica destacada.</p>
     <div class="cols"><span>Tempo</span><span>Início</span><span>Fim</span><span>Texto</span><span></span></div>
     <div id="linhas">${ls||'<p class="dica">Sem fala transcrita. Adicione linhas se quiser legenda.</p>'}</div>
     <button class="add" onclick="addLinha()">+ Adicionar linha no ponto atual do vídeo</button>`;
@@ -647,13 +656,15 @@ async function gravarLink(url){
 }
 
 /* ---------- Streamers ---------- */
+const IDIOMAS={pt:'Português',en:'Inglês (legenda traduzida)',es:'Espanhol (legenda traduzida)'};
 async function vStreamers(){
   if(!S.vigia){try{S.vigia=await api('/api/painel/vigia')}catch(e){toast(e.message);return}}
   const chans=s=>['youtube','twitch','kick'].filter(p=>s[p]).map(p=>`${plat(p)} ${esc([].concat(s[p]).join(', '))}`).join('<br>');
   const perm={sim:'Pode clipar',nao:'Não clipar',verificar:'A confirmar'};
-  $('#view').innerHTML=`<div class="cab"><div><h1>Streamers</h1><p class="sub">Quem o modo ao vivo vigia. Grava as 2 lives de GTA VI com mais espectadores desta lista.</p></div></div>
-    <section class="secao"><table><thead><tr><th>Nome</th><th>Canais</th><th>Permissão</th><th></th></tr></thead><tbody>
+  $('#view').innerHTML=`<div class="cab"><div><h1>Streamers</h1><p class="sub">Quem o modo ao vivo vigia. Só grava quem estiver ao vivo jogando GTA VI. Streamer em inglês ou espanhol ganha legenda traduzida para português.</p></div></div>
+    <section class="secao"><table><thead><tr><th>Nome</th><th>Canais</th><th>Idioma da live</th><th>Permissão</th><th></th></tr></thead><tbody>
     ${S.vigia.map((s,i)=>`<tr><td><b>${esc(s.nome)}</b>${s.nota?`<span class="tit">${esc(s.nota)}</span>`:''}</td><td>${chans(s)}</td>
+      <td><select class="campo" style="width:auto" aria-label="Idioma da live de ${esc(s.nome)}" onchange="S.vigia[${i}].idioma=this.value;salvarVigia()">${Object.entries(IDIOMAS).map(([k,v])=>`<option value="${k}" ${k===(s.idioma||'pt')?'selected':''}>${v}</option>`).join('')}</select></td>
       <td><select class="campo" style="width:auto" onchange="S.vigia[${i}].permissao_clipar=this.value;salvarVigia()">${Object.entries(perm).map(([k,v])=>`<option value="${k}" ${k===(s.permissao_clipar||'verificar')?'selected':''}>${v}</option>`).join('')}</select></td>
       <td><button class="btn btn-perigo btn-peq" onclick="tirar(${i})">Tirar</button></td></tr>`).join('')}</tbody></table></section>
     <section class="secao"><h2>Adicionar streamer</h2><div class="form">
@@ -661,13 +672,14 @@ async function vStreamers(){
       <div><label class="rot" for="n-yt">YouTube (ID do canal)</label><input class="campo" id="n-yt" placeholder="UC…"><p class="dica">Fica em youtube.com/channel/UC…</p></div>
       <div><label class="rot" for="n-tw">Twitch (login)</label><input class="campo" id="n-tw" placeholder="paulinholokobr"></div>
       <div><label class="rot" for="n-kk">Kick (login)</label><input class="campo" id="n-kk" placeholder="opcional"></div>
+      <div><label class="rot" for="n-id">Idioma da live</label><select class="campo" id="n-id">${Object.entries(IDIOMAS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><p class="dica">Diferente de português: a legenda sai traduzida.</p></div>
     </div><button class="btn btn-pri" style="margin-top:14px" onclick="adicionar()">Adicionar</button>
     <p class="dica">Vale para a próxima vez que o modo ao vivo for ligado.</p></section>`;
 }
 async function salvarVigia(){try{await put('/api/painel/vigia',S.vigia);toast('Lista salva')}catch(e){toast(e.message);S.vigia=null;vStreamers()}}
 function tirar(i){if(!confirm(`Tirar ${S.vigia[i].nome} da lista?`))return;S.vigia.splice(i,1);salvarVigia().then(vStreamers)}
 async function adicionar(){
-  const g=id=>$('#'+id).value.trim(); const it={nome:g('n-nome'),permissao_clipar:'verificar'};
+  const g=id=>$('#'+id).value.trim(); const it={nome:g('n-nome'),permissao_clipar:'verificar',idioma:g('n-id')};
   if(g('n-yt'))it.youtube=[g('n-yt')]; if(g('n-tw'))it.twitch=[g('n-tw').toLowerCase()]; if(g('n-kk'))it.kick=[g('n-kk').toLowerCase()];
   const nova=S.vigia.concat([it]);
   try{await put('/api/painel/vigia',nova);S.vigia=nova;toast('Adicionado');vStreamers()}catch(e){toast(e.message)}
@@ -720,6 +732,11 @@ async function vSistema(){
       <tr><td>ffmpeg</td><td class="${s.ffmpeg?'ok-txt':'ruim-txt'}">${s.ffmpeg?'encontrado':'não encontrado'}</td></tr>
       <tr><td>Vídeo</td><td>${esc(s.encoder)}</td></tr><tr><td>Processador</td><td>${s.threads} threads, até ${s.max_lives} lives</td></tr>
       <tr><td>Modelo da legenda</td><td>${esc(s.modelo_legenda)}</td></tr><tr><td>Disco livre</td><td>${s.disco_livre_gb} GB</td></tr></tbody></table></section></div>
+    <section class="secao"><h2>IA (títulos e tradução de legenda)</h2>${(()=>{const ia=s.ia||{};
+      if(ia.via==='claude')return '<p class="ok-txt">Usando Claude (ANTHROPIC_API_KEY). Lives em inglês saem com legenda em português.</p>';
+      if(ia.via==='ollama')return `<p class="ok-txt">Usando Ollama no PC (modelo ${esc(ia.ollama_modelo||'?')}). Lives em inglês saem com legenda em português.</p>`;
+      return `<p class="ruim-txt">Nenhuma IA ativa: títulos por regras e lives em inglês ficam com legenda em inglês.</p>
+        <p class="dica">Grátis: instale o Ollama (ollama.com/download), abra o Prompt de Comando e rode <b>ollama pull qwen2.5:7b</b>. Depois feche e abra o painel.</p>`})()}</section>
     <section class="secao"><h2>Qualidade de corte</h2><ul style="margin:0;padding-left:18px;line-height:1.8">${s.qualidade.map(q=>`<li>${esc(q)}</li>`).join('')}</ul></section>`;
 }
 

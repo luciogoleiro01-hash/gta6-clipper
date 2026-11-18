@@ -140,3 +140,17 @@ def test_session_choice_filters_targets(tmp_path: Path) -> None:
     assert started == ["twitch:c"]                          # escolha do operador
     snap = s.snapshot()
     assert {x["nome"] for x in snap["na_lista"]} == {"A", "B", "C"} and snap["escolha"] == ["C"]
+    assert snap["fora_do_ar"] == []
+
+
+def test_snapshot_lists_who_is_off(tmp_path: Path) -> None:
+    from clipper.discovery.watchlist import ChannelStatus, WatchEntry
+    from clipper.live import LiveSession
+
+    entries = [WatchEntry(nome=n, twitch=[n.lower()]) for n in ("A", "B", "C", "D")]
+    s = LiveSession(tmp_path, 3, entries=entries, render=False, auto=False, echo=lambda *_: None)
+    s._status[("twitch", "a")] = ChannelStatus("twitch", "a", "live", True, viewers=9, url="https://twitch.tv/a")
+    s._status[("twitch", "b")] = ChannelStatus("twitch", "b", "live", False, viewers=9, url="https://twitch.tv/b")
+    s._status[("twitch", "c")] = ChannelStatus("twitch", "c", "offline", False)
+    fora = {f["nome"]: f["motivo"] for f in s.snapshot()["fora_do_ar"]}
+    assert fora == {"B": "ao vivo, mas fora de GTA VI", "C": "fora do ar", "D": "ainda não conferido"}

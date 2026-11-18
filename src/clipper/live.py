@@ -46,6 +46,7 @@ class Target:
     url: str
     viewers: int = 0
     priority: int = 0
+    language: str = "pt"   # idioma falado; diferente de pt → legenda traduzida (spec 008)
 
 
 def target_from_url(url: str) -> Target:
@@ -157,7 +158,7 @@ def pick_targets(entries: list[WatchEntry], statuses: dict[tuple[str, str], Chan
             if not st or st.state != "live" or not (st.is_gta6 or any_game) or not st.url:
                 continue
             t = Target(f"{platform}:{ch}", f"{e.nome} ({PLATFORM_LABEL[platform]})", platform, st.url, st.viewers,
-                       e.prioridade)
+                       e.prioridade, e.idioma)
             if best is None or t.viewers > best.viewers:
                 best = t
         if best:
@@ -355,13 +356,18 @@ class LiveSession:
         self.echo(f"\a✅ CLIPE PRONTO: {out}")
         if self.render:
             self.render_queue += 1
-            self._pool.submit(self._render, out, rec.label, rec.platform, rec.url)
+            t = self.targets.get(req.key)
+            self._pool.submit(self._render, out, rec.label, rec.platform, rec.url, t.language if t else "pt")
 
-    def _render(self, clip: Path, label: str, platform: str, url: str) -> None:
+    def _render(self, clip: Path, label: str, platform: str, url: str, language: str = "pt") -> None:
         try:
-            m = process_clip(clip, label, platform, url, whisper_model=self.whisper_model)
+            m = process_clip(clip, label, platform, url, whisper_model=self.whisper_model, language=language)
             if m.get("estado") == "pronto":
                 extra = "" if m.get("legendas") else " (sem legenda)"
+                if m.get("traducao"):
+                    extra += f" (legenda traduzida do {m['traducao']['de']})"
+                elif language != "pt" and m.get("aviso_traducao"):
+                    extra += " (legenda sem tradução: veja Sistema)"
                 self.echo(f"🎬 VERTICAL PRONTO{extra}: {m['vertical']} — revise no revisar.bat")
             else:
                 self.echo(f"ERRO no vertical de {clip.name}: {m.get('erro', '?')}")
@@ -412,9 +418,22 @@ class LiveSession:
                                  "gravando": t.key in self.recorders, "escolhido": nome in self.chosen})
         except Exception:  # noqa: BLE001 — leitura de outra thread durante a vigia; tenta no próximo
             pass
-        return {"gravando": lives, "max_lives": self.max_lives, "clipes": self.clips_today,
+        ao_vivo = {x["nome"] for x in na_lista}
+        fora = [{"nome": e.nome, "motivo": self._why_off(e)} for e in (self.wl.entries if self.wl else [])
+                if e.nome not in ao_vivo]
+        return {"gravando": lives, "fora_do_ar": fora, "max_lives": self.max_lives, "clipes": self.clips_today,
                 "fila_vertical": self.render_queue, "agendados": sorted(sched, key=lambda x: x["quando_ms"])[:5],
                 "na_lista": na_lista, "escolha": sorted(self.chosen)}
+
+    def _why_off(self, e: WatchEntry) -> str:
+        if e.permissao_clipar == "nao":
+            return "marcado como não clipar"
+        sts = [st for k in e.channels() if (st := self._status.get(k))]
+        if any(st.state == "live" and not st.is_gta6 for st in sts):
+            return "ao vivo, mas fora de GTA VI"
+        if any(st.state == "scheduled" for st in sts):
+            return "live agendada"
+        return "fora do ar" if sts else "ainda não conferido"
 
     def stop(self) -> None:
         self._stop = True

@@ -352,7 +352,7 @@ def _ollama_model() -> str | None:
     return names[0] if names else None
 
 
-def ask_llm(prompt: str, kind: str, timeout: float = 25.0) -> str | None:
+def ask_llm(prompt: str, kind: str, timeout: float = 25.0, max_tokens: int = 500) -> str | None:
     import httpx
 
     try:
@@ -361,7 +361,7 @@ def ask_llm(prompt: str, kind: str, timeout: float = 25.0) -> str | None:
                            headers={"x-api-key": os.environ["ANTHROPIC_API_KEY"],
                                     "anthropic-version": "2023-06-01", "content-type": "application/json"},
                            json={"model": os.environ.get("CURADORIA_MODELO", "claude-haiku-5-5"),
-                                 "max_tokens": 500, "messages": [{"role": "user", "content": prompt}]})
+                                 "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]})
             r.raise_for_status()
             return "".join(b.get("text", "") for b in r.json().get("content", []))
         if kind == "ollama":

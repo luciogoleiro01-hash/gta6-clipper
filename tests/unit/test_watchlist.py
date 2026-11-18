@@ -23,7 +23,8 @@ def _json(data: object, status: int = 200) -> httpx.Response:
 def test_versioned_watchlist_loads() -> None:
     entries = load_watchlist(ROOT / "config/vigia.yaml")
     names = [e.nome for e in entries]
-    assert names[:2] == ["Alanzoka", "Skorpion Gamer"] and len(entries) == 9
+    assert names[:2] == ["Alanzoka", "Skorpion Gamer"] and len(entries) == 10
+    assert entries[-1].nome == "IShowSpeed" and entries[-1].idioma == "en"
     alan = entries[0]
     assert alan.permissao_clipar == "verificar"
     assert alan.youtube == ["UCIwspRtKNszHhIhl36gREjQ"] and alan.twitch == ["alanzoka"]
