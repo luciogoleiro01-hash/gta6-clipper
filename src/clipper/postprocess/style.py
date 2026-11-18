@@ -36,9 +36,11 @@ class Style:
     gancho_cor_texto: str = "#000000"
     gancho_cor_fundo: str = "#FFFFFF"
     gancho_y: int = 230                    # centro do gancho (de 0 a 1920); no estilo "titulo" fica na divisa
-    gancho_estilo: str = "titulo"          # titulo (amarelo grande, sem caixa) | caixa (texto numa faixa)
+    gancho_estilo: str = "fixo"            # fixo (branco na divisa, o vídeo todo) | titulo (amarelo) | caixa
+    aviso_spoiler: bool = True             # abertura "AVISO DE SPOILER" (meio segundo)
+    zoom_reacao: bool = True               # zoom no rosto no pico do áudio (estilo KaBuM)
     # chat da live por cima do jogo
-    chat: bool = True
+    chat: bool = False
     chat_max: int = 5                      # mensagens na tela ao mesmo tempo
     chat_tamanho: int = 34
     # capa (miniatura) automática
@@ -126,8 +128,8 @@ def parse_style(data: object) -> Style:
     if values.get("versoes") not in (None, "ambas", "camera", "desfocado"):
         avisos.append(f"versoes: use ambas, camera ou desfocado (veio {values['versoes']!r}); usando 'ambas'")
         values.pop("versoes")
-    if values.get("gancho_estilo") not in (None, "titulo", "caixa"):
-        avisos.append(f"gancho_estilo: use titulo ou caixa (veio {values['gancho_estilo']!r}); usando 'titulo'")
+    if values.get("gancho_estilo") not in (None, "fixo", "titulo", "caixa"):
+        avisos.append(f"gancho_estilo: use fixo, titulo ou caixa (veio {values['gancho_estilo']!r}); usando 'fixo'")
         values.pop("gancho_estilo")
     style = replace(base, **values)  # type: ignore[arg-type]
     if style.duracao_min > style.duracao_max:

@@ -118,7 +118,7 @@ def youtube_handler(request: httpx.Request) -> httpx.Response:
                                        "liveBroadcastContent": "none"}},
             {"id": "sched1", "snippet": {"channelId": "UCbbbbbbbbbbbbbbbbbbbbbb", "title": "GTA VI 8h",
                                          "liveBroadcastContent": "upcoming"},
-             "liveStreamingDetails": {"scheduledStartTime": "2026-11-18T11:00:00Z"}},
+             "liveStreamingDetails": {"scheduledStartTime": "2099-11-18T11:00:00Z"}},
             {"id": "old2", "snippet": {"channelId": "UCcccccccccccccccccccccc", "title": "react",
                                        "liveBroadcastContent": "none"}},
         ]})
@@ -134,7 +134,7 @@ async def test_youtube_channel_status_live_scheduled_offline_notfound() -> None:
     a, b, cc, d = (st[i] for i in ids)
     assert a.state == "live" and a.is_gta6 and a.viewers == 88000
     assert a.url == "https://www.youtube.com/watch?v=live1"
-    assert b.state == "scheduled" and b.scheduled_ms == 1794999600000  # 18/11 11:00 UTC = 08:00 BRT
+    assert b.state == "scheduled" and b.scheduled_ms == 4098682800000  # data no futuro: o teste não vence
     assert cc.state == "offline"
     assert d.state == "not_found"
     assert yt.quota_used == 5  # 4 playlistItems + 1 videos

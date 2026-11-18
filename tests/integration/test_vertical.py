@@ -91,14 +91,14 @@ def test_stack_layout_geometry() -> None:
     from clipper.postprocess.vertical import Box, build_filter, facecam_crop, fit_aspect, top_height
 
     moldura = Box(2, 318, 246, 136)  # moldura real da facecam do Gaules (720p)
-    cam = fit_aspect(moldura, 111, 434, 1080 / 960)  # recorte meio a meio centrado no rosto
-    assert abs(cam.w / cam.h - 1080 / 960) < 0.05
+    cam = fit_aspect(moldura, 111, 434, 1080 / 830)  # recorte da câmera (43% da tela) centrado no rosto
+    assert abs(cam.w / cam.h - 1080 / 830) < 0.05
     assert moldura.x <= cam.x and cam.x + cam.w <= moldura.x + moldura.w
     assert cam.x <= 111 <= cam.x + cam.w  # o rosto fica dentro do recorte
     th = top_height(cam)
-    assert th == 960
+    assert th == 830   # estilo KaBuM (18/11)
     vf = build_filter("stack", "c.txt", None, "l.ass", cam, 1280, 720)
-    assert "vstack=inputs=2" in vf and "scale=1080:960" in vf
+    assert "vstack=inputs=2" in vf and "scale=1080:830" in vf
     assert "subtitles='l.ass'" in vf and "drawtext=textfile='c.txt'" in vf and "y=1730" in vf
     assert "fontsize=40" in vf and "marca" not in vf  # sem marca d'água quando não pedida
     vf2 = build_filter("stack", "c.txt", None, None, cam, 1280, 720, watermark_file="m.txt")
@@ -158,7 +158,8 @@ def test_caption_edit_keeps_times_and_rerenders(tmp_path: Path, monkeypatch: pyt
     m2 = apply_edits(src, {"inicio": 1.0, "fim": 3.5, "gancho": "olha o que ele fez", "layout": "center"})
     assert m2["plano"]["inicio"] == 1.0 and m2["render"]["layout"] == "center"
     assert 2.3 <= float(_probe(Path(m2["vertical"]))["format"]["duration"]) <= 2.7
-    assert "OLHA O QUE ELE FEZ" in (tmp_path / "e_vertical.ass").read_text(encoding="utf-8")
+    assert m2["render"]["titulo_fixo"] is True and m2["plano"]["gancho"] == "olha o que ele fez"
+    assert (tmp_path / "e_vertical.titulo.png").exists()   # estilo KaBuM: título branco em PNG
     with pytest.raises(ValueError):
         apply_edits(src, {"inicio": 3.0, "fim": 3.2})
 
@@ -173,7 +174,7 @@ def test_full_plan_window_hook_emojis_pauses(tmp_path: Path) -> None:
              W_(6.4, 6.9, "caraca")]
     info = render_plan(src, tmp_path / "p_vertical.mp4", RenderPlan(
         credit="@Fulano · Twitch", words=words, start=0.5, end=8.0, hook="olha a polícia", layout="blur",
-        style=Style(), emojis=True, cut_pauses=True))
+        style=Style(gancho_estilo="titulo", aviso_spoiler=False), emojis=True, cut_pauses=True))
     assert info["inicio_s"] == 0.5 and info["fim_s"] == 8.0
     assert info["pausas_cortadas"] == 1 and info["duracao_s"] < 6.0          # pausa de 1,8–6,0 s cortada
     assert info["emojis"] == ["1f6a8"]  # 👀 de "olha" cede para 🚨; "kkkkk" cai a menos de 4 s
@@ -232,7 +233,8 @@ def test_caption_can_be_turned_off_keeping_hook(tmp_path: Path) -> None:
     src = _clip(tmp_path / "n.mp4", 3)
     words = [W_(0.5, 1.0, "olha"), W_(1.0, 1.6, "isso")]
     info = render_plan(src, tmp_path / "n_vertical.mp4", RenderPlan(
-        credit="@Fulano · Twitch", words=words, hook="sem legenda", layout="blur", style=Style(), captions=False))
+        credit="@Fulano · Twitch", words=words, hook="sem legenda", layout="blur", style=Style(gancho_estilo="titulo"),
+        captions=False))
     ass = (tmp_path / "n_vertical.ass").read_text(encoding="utf-8")
     assert info["legenda"] is False and "SEM LEGENDA" in ass and ",Corte,," not in ass
     write_meta(src, {"estado": "pronto", "streamer": "Cross", "plataforma": "youtube", "credito": "@Cross · YouTube",
@@ -263,10 +265,10 @@ def test_timed_caption_blocks_from_editor(tmp_path: Path) -> None:
 
 def test_blur_watermark_on_video_and_two_pass_loudness(tmp_path: Path) -> None:
     """18/11: no fundo desfocado a marca fica em cima do vídeo do jogo; volume com ganho fixo (sem "respirar")."""
-    from clipper.postprocess.vertical import TOP_H, VIDEO_Y, WATERMARK_Y, loudnorm_filter, watermark_y
+    from clipper.postprocess.vertical import VIDEO_Y, WATERMARK_Y, loudnorm_filter, watermark_y
 
     assert watermark_y("blur") == VIDEO_Y + 22 and watermark_y("center") == WATERMARK_Y
-    assert watermark_y("stack") == TOP_H - 52   # estilo de live: na base da câmera
+    assert watermark_y("stack") == 34   # estilo KaBuM: topo da câmera (a divisa é do título)
     src = _clip(tmp_path / "l.mp4", 3)
     f = loudnorm_filter(src, 0.0, 3.0)
     assert f.startswith("loudnorm=I=-14") and ("linear=true" in f or f == "loudnorm=I=-14:TP=-1.5:LRA=11")
@@ -284,7 +286,7 @@ def test_live_style_title_and_chat_in_video(tmp_path: Path) -> None:
     chat = [[1.0, "ana", "KKKKKK"], [2.0, "nightbot", "siga"], [3.0, "bob", "que isso"], [9.0, "fora", "depois"]]
     info = render_plan(src, tmp_path / "c_vertical.mp4", RenderPlan(
         credit="@Fulano · Twitch", start=0.5, end=5.5, hook="olha isso", subtitle="caiu no bait", layout="blur",
-        style=Style(), chat=chat, captions=False))
+        style=Style(gancho_estilo="titulo", chat=True), chat=chat, captions=False))
     assert info["chat_mensagens"] == 2   # sem o bot e sem a mensagem fora do trecho
     ass = (tmp_path / "c_vertical.ass").read_text(encoding="utf-8")
     assert "OLHA ISSO" in ass and "(CAIU NO BAIT)" in ass and "KKKKKK" in ass and "siga" not in ass
