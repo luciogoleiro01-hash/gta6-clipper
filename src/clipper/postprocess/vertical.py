@@ -318,7 +318,7 @@ def gameplay_x(src_w: int, gw: int, avoid: Box | None) -> int:
     return gx // 2 * 2
 
 
-DEFAULT_WATERMARK = "@grandtheftclipsBR"
+DEFAULT_WATERMARK = "@gtclipsbr"
 CREDIT_Y = H - 190      # @ do streamer (Art. III): legível, mas discreto
 CREDIT_SIZE = 40
 WATERMARK_Y = H - 138   # marca d'água do canal do operador, logo abaixo do crédito

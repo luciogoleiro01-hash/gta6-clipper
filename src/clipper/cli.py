@@ -511,6 +511,40 @@ def revisar(
 app.command("review", hidden=True)(revisar)
 
 
+@app.command("painel")
+def painel(
+    porta: int = typer.Option(8787, "--porta"),
+    data_dir: str = typer.Option("data", "--dados"),
+    abrir: bool = typer.Option(True, "--abrir/--nao-abrir", help="Abrir o navegador automaticamente"),
+) -> None:
+    """Painel único: ao vivo, clipes, editor, lives em alta, streamers e visual (http://127.0.0.1:8787)."""
+    import socket
+    import threading
+    import webbrowser
+    from pathlib import Path
+
+    import uvicorn
+
+    from clipper.tools import disable_console_quick_edit, kill_children_on_exit
+
+    disable_console_quick_edit()
+    kill_children_on_exit()
+
+    from clipper.review.app import create_app
+
+    url = f"http://127.0.0.1:{porta}"
+    with socket.socket() as s:
+        if s.connect_ex(("127.0.0.1", porta)) == 0:
+            typer.echo(f"O painel já está aberto em outra janela. Abrindo {url}")
+            webbrowser.open(url)
+            return
+    typer.echo(f"Painel do GTA6 Clipper: {url}")
+    typer.echo("Deixe esta janela aberta (pode minimizar). Fechar a janela desliga tudo, inclusive o ao vivo.")
+    if abrir:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    uvicorn.run(create_app(Path(data_dir), panel=True), host="127.0.0.1", port=porta, log_level="warning")
+
+
 @app.command()
 def status() -> None:
     """Resumo do estado."""

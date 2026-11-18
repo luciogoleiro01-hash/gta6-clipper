@@ -44,7 +44,7 @@ def test_vertical_has_size_audio_and_requires_credit(tmp_path: Path) -> None:
     assert (tmp_path / "corte_vertical.credito.txt").read_text(encoding="utf-8") == "@CROSS · YOUTUBE"
     ass = (tmp_path / "corte_vertical.ass").read_text(encoding="utf-8")
     assert "NÃO" in ass and "ACREDITO" in ass
-    assert (tmp_path / "corte_vertical.marca.txt").read_text(encoding="utf-8") == "@grandtheftclipsBR"
+    assert (tmp_path / "corte_vertical.marca.txt").read_text(encoding="utf-8") == "@gtclipsbr"
     with pytest.raises(RenderError):
         render_vertical(src, tmp_path / "sem_credito.mp4", "")
 

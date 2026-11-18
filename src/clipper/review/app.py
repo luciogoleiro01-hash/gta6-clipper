@@ -63,7 +63,19 @@ def _safe(name: str) -> str:
     return re.sub(r"[^\w\-. ]+", "", name).strip()[:80] or "clipe"
 
 
-def create_app(data_dir: Path) -> FastAPI:
+class LiveStart(BaseModel):
+    modo: str = "vigia"              # vigia | links
+    links: list[str] = []
+    limiar: float = 0.40
+    max_lives: int | None = None
+    qualquer_jogo: bool = False
+
+
+class CutNow(BaseModel):
+    indice: int
+
+
+def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
     data_dir = data_dir.resolve()
     clips_dir = data_dir / "clipes"
     approved_dir = data_dir / "aprovados"
@@ -236,11 +248,109 @@ def create_app(data_dir: Path) -> FastAPI:
         write_meta(mp4, m)
         return {"ok": True}
 
+    # ---------- painel único (spec 003) ----------
+    from clipper import panel as pn
+
+    controller = pn.LiveController(data_dir)
+    ranking = pn.RankingCache()
+    app.state.controller = controller
+
+    @app.on_event("shutdown")
+    def _stop_live() -> None:
+        controller.stop(wait=20)
+
+    @app.get("/api/painel/status")
+    def panel_status() -> dict:
+        clips = all_clips()
+        pend = [c for c in clips if not c.get("decisao")]
+        lt = time.localtime()
+        midnight_ms = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000)
+        return {**controller.status(),
+                "clipes": {"prontos": sum(c.get("estado") == "pronto" for c in pend),
+                           "gerando": sum(c.get("estado") in ("cortado", "renderizando") for c in pend),
+                           "aprovados_hoje": sum(1 for c in clips if c.get("decisao") == "aprovado"
+                                                 and (c.get("decidido_ms") or 0) >= midnight_ms),
+                           "total": len(clips)}}
+
+    @app.get("/api/painel/log")
+    def panel_log(desde: int = 0) -> list[dict]:
+        return controller.log.since(desde)
+
+    @app.post("/api/painel/ao-vivo/ligar")
+    def live_start(body: LiveStart) -> dict:
+        if body.modo not in ("vigia", "links"):
+            raise HTTPException(422, "modo deve ser vigia ou links")
+        if body.modo == "links" and not [x for x in body.links if x.strip()]:
+            raise HTTPException(422, "cole pelo menos um link de live")
+        if not 0.1 <= body.limiar <= 0.95:
+            raise HTTPException(422, "a nota mínima vai de 0,10 a 0,95")
+        try:
+            controller.start(body.modo, [x.strip() for x in body.links if x.strip()], body.limiar, body.max_lives,
+                             body.qualquer_jogo)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+        return {"ok": True}
+
+    @app.post("/api/painel/ao-vivo/desligar")
+    def live_stop() -> dict:
+        if not controller.running:
+            raise HTTPException(409, "o modo ao vivo já está desligado")
+        threading.Thread(target=controller.stop, daemon=True).start()
+        return {"ok": True}
+
+    @app.post("/api/painel/ao-vivo/cortar")
+    def live_cut(body: CutNow) -> dict:
+        try:
+            controller.cut(body.indice)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+        return {"ok": True}
+
+    @app.get("/api/painel/ranking")
+    async def panel_ranking(forcar: bool = False) -> dict:
+        try:
+            return await ranking.get(force=forcar)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, f"não foi possível buscar as lives: {e}") from e
+
+    @app.get("/api/painel/vigia")
+    def vigia_get() -> list[dict]:
+        return pn.read_vigia()
+
+    @app.put("/api/painel/vigia")
+    def vigia_put(items: list[dict]) -> dict:
+        try:
+            pn.write_vigia(items)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"ok": True, "total": len(items)}
+
+    @app.get("/api/painel/marca")
+    def marca_get() -> dict:
+        return pn.marca_values()
+
+    @app.put("/api/painel/marca")
+    def marca_put(values: dict) -> dict:
+        try:
+            pn.update_marca(values)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return pn.marca_values()
+
+    @app.get("/api/painel/sistema")
+    def sistema() -> dict:
+        return pn.system_report()
+
     @app.get("/", response_class=HTMLResponse)
     def page() -> str:
+        return PANEL if panel else PAGE
+
+    @app.get("/revisao-simples", response_class=HTMLResponse)
+    def simple_page() -> str:
         return PAGE
 
     return app
 
 
 PAGE = (Path(__file__).with_name("page.html")).read_text(encoding="utf-8")
+PANEL = (Path(__file__).with_name("panel.html")).read_text(encoding="utf-8")
