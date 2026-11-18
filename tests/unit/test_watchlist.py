@@ -164,30 +164,30 @@ def test_first_round_already_live_alerts() -> None:
 
 
 def test_priority_orders_targets_and_takes_slot() -> None:
-    """18/11: Davy Jones (Gameplayrj) e Paulinho com prioridade alta ganham as 2 vagas do notebook."""
-    from pathlib import Path
+    """Prioridade (opcional) passa na frente; sem ela vale quem tem mais espectadores (escolha do operador, 18/11)."""
+    from dataclasses import replace
 
     from clipper.discovery.watchlist import ChannelStatus, load_watchlist
     from clipper.live import LiveSession, Target, pick_targets
 
     wl = load_watchlist(Path("config/vigia.yaml"))
-    byname = {e.nome: e for e in wl}
-    assert byname["Paulinho o LOKO"].prioridade == 10 and byname["Davy Jones"].prioridade == 10
-    assert byname["Alanzoka"].prioridade == 0
+    assert all(e.prioridade == 0 for e in wl) and any(e.nome == "Paulinho o LOKO" for e in wl)
     st = {("twitch", "alanzoka"): ChannelStatus("twitch", "alanzoka", "live", True, 232754, url="https://t/alan"),
           ("youtube", "UCJAbkIY17zAmCTNQHH0bQoQ"): ChannelStatus("youtube", "UCJAbkIY17zAmCTNQHH0bQoQ", "live",
                                                                 True, 159112, url="https://y/davy"),
           ("youtube", "UCdlJx-w37viXFNq__qZ7ARQ"): ChannelStatus("youtube", "UCdlJx-w37viXFNq__qZ7ARQ", "live",
                                                                 True, 50000, url="https://y/paulinho")}
     order = [t.label for t in pick_targets(wl, st)]
-    assert order[:2] == ["Davy Jones (YouTube)", "Paulinho o LOKO (YouTube)"] and order[2] == "Alanzoka (Twitch)"
+    assert order == ["Alanzoka (Twitch)", "Davy Jones (YouTube)", "Paulinho o LOKO (YouTube)"]  # por espectadores
+    wl2 = [replace(e, prioridade=10) if e.nome == "Paulinho o LOKO" else e for e in wl]
+    assert pick_targets(wl2, st)[0].label == "Paulinho o LOKO (YouTube)"
 
     s = LiveSession.__new__(LiveSession)
     s.max_lives, s.tests, stopped = 2, [], []
     s.recorders = {"twitch:alanzoka": object(), "youtube:UCJAbkIY17zAmCTNQHH0bQoQ": object()}
     s.targets = {"twitch:alanzoka": Target("twitch:alanzoka", "Alanzoka (Twitch)", "twitch", "u", 232754, 0),
                  "youtube:UCJAbkIY17zAmCTNQHH0bQoQ": Target("youtube:UCJAbkIY17zAmCTNQHH0bQoQ", "Davy", "youtube",
-                                                            "u", 159112, 10)}
+                                                            "u", 159112, 0)}
 
     def stop(key: str, why: str) -> None:
         stopped.append(key)
@@ -195,4 +195,6 @@ def test_priority_orders_targets_and_takes_slot() -> None:
 
     s._stop_rec = stop  # type: ignore[method-assign]
     s._make_room(pick_targets(wl, st))
-    assert stopped == ["twitch:alanzoka"]  # Alanzoka (prioridade normal) cede a vaga ao Paulinho
+    assert stopped == []                    # sem prioridade, ninguém perde a vaga
+    s._make_room(pick_targets(wl2, st))
+    assert stopped == ["twitch:alanzoka"] or stopped == ["youtube:UCJAbkIY17zAmCTNQHH0bQoQ"]

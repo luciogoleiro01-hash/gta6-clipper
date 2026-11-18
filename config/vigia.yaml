@@ -40,7 +40,6 @@ streamers:
     nota: "Confirmado na live de 24 h do YouTube (19/11)."
 
   - nome: Davy Jones
-    prioridade: alta                               # pedido do operador em 18/11
     youtube:
       - UCrKXYE-Y4saxVFPI7Fuuzyw                  # @DavaJonas (canal secundário, 3,1 mi)
       - UCJAbkIY17zAmCTNQHH0bQoQ                  # @Gameplayrj (8,6 mi)
@@ -61,7 +60,6 @@ streamers:
     nota: "Começa 18/11 08h (horário da Nova Zelândia)."
 
   - nome: Paulinho o LOKO
-    prioridade: alta                               # pedido do operador em 18/11
     youtube: [UCdlJx-w37viXFNq__qZ7ARQ]          # PAULINHO O LOKO (canal principal)
     twitch: [paulinholokobr]
     permissao_clipar: verificar
