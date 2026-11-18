@@ -25,6 +25,7 @@ dependencies = [
     "faster-whisper>=1.1",  # legenda automática (CPU)
     "opencv-python-headless>=4.8,<5",  # acha a facecam (a 5.x não traz os modelos de rosto)
     "numpy",
+    "pillow>=13.0.0",
 ]
 
 [project.optional-dependencies]

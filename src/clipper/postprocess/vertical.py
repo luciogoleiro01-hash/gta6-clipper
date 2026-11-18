@@ -365,8 +365,40 @@ def _graph_layout(layout: str, cam: Box | None, src_w: int, src_h: int, avoid: B
 
 
 def watermark_y(layout: str) -> int:
-    """Fundo desfocado: a marca fica em cima do vídeo do jogo (não na faixa borrada). Demais: abaixo do crédito."""
-    return VIDEO_Y + 22 if layout == "blur" else WATERMARK_Y
+    """Fundo desfocado: em cima do vídeo do jogo. Câmera em cima: na base da câmera. Demais: abaixo do crédito."""
+    if layout == "blur":
+        return VIDEO_Y + 22
+    if layout == "stack":
+        return TOP_H - 52
+    return WATERMARK_Y
+
+
+BUNDLED_FONTS = Path(__file__).resolve().parents[3] / "assets" / "fonts"
+
+
+def overlay_geometry(layout: str) -> tuple[int, tuple[int, int, int, int]]:
+    """(centro do título, área do chat) para cada layout. O chat nunca cobre o crédito (Art. III)."""
+    bottom = CREDIT_Y - 36
+    if layout == "stack":
+        return TOP_H + 160, (30, TOP_H + 40, 740, bottom - TOP_H - 40)
+    if layout == "blur":
+        top = VIDEO_Y + VIDEO_H + 24
+        return VIDEO_Y - 150, (30, top, 740, bottom - top)
+    return 430, (30, 1060, 740, bottom - 1060)
+
+
+def _fonts_dir(workdir: Path, extra: str | None) -> str:
+    """Uma pasta só com as fontes do projeto e a da legenda (o libass aceita uma pasta)."""
+    import shutil as _sh
+
+    d = workdir / "_fontes"
+    d.mkdir(exist_ok=True)
+    for src_dir in [BUNDLED_FONTS] + ([Path(extra)] if extra else []):
+        if src_dir.is_dir():
+            for f in src_dir.iterdir():
+                if f.suffix.lower() in (".ttf", ".otf") and not (d / f.name).exists():
+                    _sh.copy2(f, d / f.name)
+    return str(d)
 
 
 def _graph_text(credit_file: str, font: str | None, watermark_file: str | None, mark_y: int = WATERMARK_Y) -> str:
@@ -462,6 +494,9 @@ class RenderPlan:
     track: bool | None = None
     captions: bool | None = None     # None = o que diz a marca (legenda: true/false)
     watermark: str | None = None
+    subtitle: str | None = None      # linha menor (entre parênteses) embaixo do título
+    chat: list | None = None         # [[segundos no arquivo, usuário, texto], ...]
+    show_chat: bool | None = None    # None = o que diz a marca
     fps: int = 30
 
 
@@ -481,7 +516,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
 
     Devolve um resumo para o `.json` do corte (layout, duração final, se acompanhou o rosto, emojis, pausas).
     """
-    from clipper.postprocess import cleanup, reframe
+    from clipper.postprocess import cleanup, overlay, reframe
     from clipper.postprocess.captions import W_, plan_emojis
     from clipper.postprocess.captions import write_ass as write_karaoke
     from clipper.postprocess.style import load_style
@@ -493,6 +528,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     pauses_on = style.tirar_pausas if plan.cut_pauses is None else plan.cut_pauses
     track_on = style.acompanhar_rosto if plan.track is None else plan.track
     captions_on = style.legenda if plan.captions is None else plan.captions
+    chat_on = style.chat if plan.show_chat is None else plan.show_chat
     workdir = out.parent
     workdir.mkdir(parents=True, exist_ok=True)
     src = src.resolve()
@@ -566,9 +602,28 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     caption_y = {"stack": TOP_H - 14, "follow": 1400, "center": 1400}.get(layout, VIDEO_Y + VIDEO_H + 250)
     ass_name = None
     shown = words if captions_on else []
-    if shown or (plan.hook and style.gancho):
+    title_y, chat_area = overlay_geometry(layout)
+    extra: list[str] = []
+    boxed_hook = plan.hook if style.gancho_estilo == "caixa" else None
+    if plan.hook and style.gancho and style.gancho_estilo == "titulo" and style.gancho_segundos > 0:
+        extra += overlay.title_events(plan.hook, plan.subtitle or "", title_y, min(style.gancho_segundos, final_dur),
+                                      style.gancho_tamanho)
+    chat_msgs: list[tuple[float, str, str]] = []
+    if chat_on and plan.chat:
+        moved = []
+        for c in plan.chat:
+            t = remap(float(c[0]) - start)
+            if t is not None and 0 <= t < final_dur:
+                moved.append([t, c[1], c[2]])
+        chat_msgs = overlay.clean_chat(moved)
+        extra += overlay.chat_events(chat_msgs, chat_area, final_dur, style.chat_tamanho, style.chat_max)
+    if shown or (boxed_hook and style.gancho) or extra:
         ass_name = write_karaoke(out.with_suffix(".ass"), shown, style, font_name, caption_y,
-                                 hook=plan.hook, duration=final_dur).name
+                                 hook=boxed_hook, duration=final_dur,
+                                 extra_styles=overlay.styles(style.gancho_tamanho, style.gancho_cor_texto,
+                                                             style.chat_tamanho),
+                                 extra_events=extra).name
+        fontsdir = _fonts_dir(workdir, fontsdir)
         out.with_suffix(".fonte.txt").write_text(font_desc, encoding="utf-8")
 
     # emojis (PNG por cima, no tempo final)
@@ -615,7 +670,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     out.with_suffix(".layout.txt").write_text(layout, encoding="utf-8")
     return {"layout": layout, "inicio_s": round(start, 2), "fim_s": round(end, 2), "duracao_s": round(final_dur, 2),
             "acompanhou_rosto": tracked, "emojis": [c.code for c in cues], "pausas_cortadas": len(segs) - 1,
-            "legenda": bool(captions_on and words),
+            "legenda": bool(captions_on and words), "chat_mensagens": len(chat_msgs),
             "fonte_legenda": font_desc, "avisos_marca": list(style.avisos)}
 
 
@@ -627,5 +682,6 @@ def render_vertical(src: Path, out: Path, credit: str, captions: list[Caption] |
     words = None
     if captions:
         words = words_from_lines([[c.start, c.end, c.text] for c in captions], [c.text for c in captions])
-    render_plan(src, out, RenderPlan(credit=credit, words=words, layout=layout, fps=fps, watermark=watermark))
+    render_plan(src, out, RenderPlan(credit=credit, words=words, layout=layout, fps=fps, watermark=watermark,
+                                     captions=True if captions else None))
     return out

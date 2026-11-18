@@ -323,6 +323,9 @@ class LiveSession:
                 "inicio_ms": start, "fim_ms": end, "pico_ms": at, "gatilho": req.gatilho,
                 "criado_ms": int(time.time() * 1000),
                 **(req.extra or {})}
+        sig = self.signals.get(req.key)
+        if sig is not None and getattr(sig, "has_chat", False):
+            meta["chat"] = sig.chat_between(start, end)
         with (self.data_dir / "clipes" / "clipes.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(meta, ensure_ascii=False) + "\n")
         write_meta(out, {**meta, "estado": "cortado" if self.render else "pronto"})
