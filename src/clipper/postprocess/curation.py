@@ -39,6 +39,7 @@ class Curation:
     tipo_gancho: str = "fala"
     relevancia: int = 0
     titulo: str = ""
+    subtitulo: str = ""     # linha menor embaixo do título no vídeo, ex.: "(FARELO É A CARA DO ALAN)"
 
     def to_meta(self) -> dict:
         return asdict(self)
@@ -285,7 +286,7 @@ Fala com tempos (segundos desde o início do trecho):
 Responda SÓ um JSON:
 {{"notas": {{"gancho": 0-25, "engajamento": 0-25, "valor": 0-25, "compartilhamento": 0-25}},
  "tipo_gancho": "pergunta|humor|reação|descoberta|polêmica|fala", "relevancia": 0-100,
- "titulo": "...", "gancho": "...", "inicio": s, "fim": s, "porque": "...", "post": "..."}}
+ "titulo": "...", "gancho": "...", "subtitulo": "...", "inicio": s, "fim": s, "porque": "...", "post": "..."}}
 Regras:
 - gancho (nota): os 3 primeiros segundos fazem parar de rolar o feed?
 - engajamento: intensidade da reação (grito, surto, chat agitado).
@@ -297,6 +298,7 @@ Regras:
 - inicio/fim: {min_dur:.0f} a {max_dur:.0f} s; comece 1-2 s antes da frase que prende, nunca no meio de palavra nem
   com "é...", "então...", "tipo"; termine logo depois da reação.
 - gancho (texto): até 45 letras em MAIÚSCULAS, na língua da live, sem contar o final.
+- subtitulo: comentário curto e engraçado sobre o gancho, até 30 letras, ex.: "FARELO É A CARA DO ALAN".
 - post: 1 frase + 4 a 6 hashtags, sempre com #gta6."""
 
 
@@ -416,6 +418,9 @@ def curate(words: Sequence[WordLike], duration: float, peak: float | None, signa
     gancho = str(data.get("gancho") or "").strip().upper()
     if 3 <= len(gancho) <= 60:
         cur.gancho = gancho
+    sub = str(data.get("subtitulo") or "").strip().strip("()").upper()
+    if 2 <= len(sub) <= 40:
+        cur.subtitulo = sub
     titulo = str(data.get("titulo") or "").strip()
     cur.titulo = titulo[:60] if titulo else short_title(cur.gancho, nome)
     tipo = str(data.get("tipo_gancho") or "").strip().lower()

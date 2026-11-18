@@ -49,6 +49,9 @@ class ClipEdit(BaseModel):
     emojis: bool | None = None
     pausas: bool | None = None
     legenda: bool | None = None
+    subtitulo: str | None = None   # linha entre parênteses embaixo do título
+    capa: str | None = None        # texto da capa (vazio = o gancho)
+    chat: bool | None = None       # chat da live por cima do jogo
 
 
 def _run_edit(mp4: Path, edits: dict) -> None:
@@ -153,6 +156,16 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
             v = mp4
         return FileResponse(v if v.exists() else mp4, media_type="video/mp4")
 
+    @app.get("/capa/{clip_id:path}")
+    def cover(clip_id: str, rede: str = "youtube") -> FileResponse:
+        """Capa gerada para o YouTube (1280×720) ou o TikTok (1080×1920)."""
+        mp4 = find(clip_id)
+        caminho = (read_meta(mp4).get("capas") or {}).get("tiktok" if rede == "tiktok" else "youtube")
+        if not caminho or not Path(caminho).exists():
+            raise HTTPException(404, "este corte ainda não tem capa; refaça o vídeo para gerar")
+        nome = f"capa-{'tiktok' if rede == 'tiktok' else 'youtube'}-{mp4.stem}.jpg"
+        return FileResponse(caminho, media_type="image/jpeg", filename=nome, headers={"Cache-Control": "no-cache"})
+
     @app.get("/thumb/{clip_id:path}")
     def thumb(clip_id: str) -> FileResponse:
         """Miniatura JPEG do corte (vertical se pronto, senão o original), gerada uma vez e guardada ao lado."""
@@ -246,6 +259,9 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
             edits["blocos"] = bl
         if "gancho" in edits:
             edits["gancho"] = edits["gancho"].strip()[:80]
+        for k, n in (("subtitulo", 40), ("capa", 80)):
+            if k in edits:
+                edits[k] = edits[k].strip()[:n]
         m["estado"] = "renderizando"
         write_meta(mp4, m)
         threading.Thread(target=_run_edit, args=(mp4, edits), daemon=True, name="edicao").start()
@@ -366,6 +382,7 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
                 "decidido_ms": m.get("decidido_ms"), "nota_viral": m.get("nota_viral"),
                 "arquivo": arq[0] if arq else None, "arquivo_existe": bool(arq) and Path(arq[0]).exists(),
                 "textos": posting.texts_for(m), "postagens": m.get("postagens") or {},
+                "capas": {k: Path(v).exists() for k, v in (m.get("capas") or {}).items()},
                 "duracao_s": (m.get("plano") or {}).get("fim", 0) - (m.get("plano") or {}).get("inicio", 0)}
 
     @app.get("/api/aprovados")

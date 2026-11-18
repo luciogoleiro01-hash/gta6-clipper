@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 from clipper.ingest.buffer import Segment
@@ -27,6 +28,7 @@ class StreamSignals:
         self.scorer = Scorer(threshold=threshold, warmup_s=warmup_s, has_chat=self.has_chat,
                              delay_s=20.0 if platform == "youtube" else 8.0)
         self.chat_total = 0
+        self.chat_log: deque[tuple[int, str, str]] = deque(maxlen=8000)  # ~10 min de chat movimentado
         self._chat_times: list[int] = []
         self._last_by_user: dict[str, tuple[str, int]] = {}
         self._lock = threading.Lock()
@@ -65,6 +67,12 @@ class StreamSignals:
             self.scorer.add_chat(ts_ms, self.lexicon.weight(text))
             self.chat_total += 1
             self._chat_times.append(ts_ms)
+            self.chat_log.append((ts_ms, user, text))
+
+    def chat_between(self, start_ms: int, end_ms: int) -> list[list]:
+        """Mensagens do chat no trecho de um corte: [[segundos desde start_ms, usuário, texto], ...]."""
+        with self._lock:
+            return [[round((ts - start_ms) / 1000, 2), u, t] for ts, u, t in self.chat_log if start_ms <= ts <= end_ms]
 
     def add_segments(self, segs: list[Segment]) -> None:
         """Mede o volume dos segmentos novos (chamar fora do loop principal: usa ffmpeg)."""

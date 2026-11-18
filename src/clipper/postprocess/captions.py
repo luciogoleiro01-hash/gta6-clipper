@@ -208,7 +208,8 @@ def caption_events(words: Sequence[WordLike], style: Style) -> list[CaptionEvent
 
 
 def write_ass(path: Path, words: Sequence[WordLike], style: Style, font_name: str, caption_y: int,
-              hook: str | None = None, duration: float | None = None) -> Path:
+              hook: str | None = None, duration: float | None = None, extra_styles: Sequence[str] = (),
+              extra_events: Sequence[str] = ()) -> Path:
     """ASS completo: legenda (ancorada embaixo-centro em `caption_y`) + gancho no topo."""
     cor = ass_color(style.legenda_cor)
     preto = ass_color("#000000")
@@ -225,6 +226,7 @@ def write_ass(path: Path, words: Sequence[WordLike], style: Style, font_name: st
         f"Style: Gancho,{font_name},{style.gancho_tamanho},{ass_color(style.gancho_cor_texto)},"
         f"{ass_color(style.gancho_cor_texto)},{ass_color(style.gancho_cor_fundo)},{ass_color('#000000', 0x80)},"
         f"-1,0,0,0,100,100,1,0,3,16,0,5,90,90,0,1",
+        *extra_styles,
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     lines = list(head)
@@ -235,6 +237,7 @@ def write_ass(path: Path, words: Sequence[WordLike], style: Style, font_name: st
                      f"\\t(0,160,\\fscx100\\fscy100)}}{_clean(hook)}")
     for e in caption_events(words, style):
         lines.append(f"Dialogue: 0,{_t(e.start)},{_t(e.end)},Corte,,0,0,0,,{{\\pos({W // 2},{caption_y})}}{e.text}")
+    lines.extend(extra_events)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 

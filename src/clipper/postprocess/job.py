@@ -87,7 +87,8 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
         return render_plan(clip, out, RenderPlan(
             credit=credito, words=words, start=plano["inicio"], end=plano["fim"], hook=plano.get("gancho") or None,
             layout=layout, style=style, emojis=plano.get("emojis"), cut_pauses=plano.get("pausas"),
-            captions=plano.get("legenda")))
+            captions=plano.get("legenda"), subtitle=plano.get("subtitulo") or None, chat=meta.get("chat"),
+            show_chat=plano.get("chat")))
 
     escolhido = plano.get("layout", "auto")  # escolha do editor vale mais que o padrão da marca
     primary_layout = "blur" if (style.versoes == "desfocado" and escolhido == "auto") else escolhido
@@ -119,8 +120,28 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
     if gancho:
         sug["titulos"] = [gancho.capitalize()] + [t for t in sug["titulos"] if t.lower() != gancho.lower()]
     meta.update(sug)
+    if style.capa:
+        try:
+            meta["capas"] = make_covers(clip, meta, plano)
+        except Exception as e:  # noqa: BLE001 — sem capa é melhor que sem corte
+            meta["aviso_capa"] = str(e)[:200]
     write_meta(clip, meta)
     return meta
+
+
+def make_covers(clip: Path, meta: dict, plano: dict) -> dict:
+    """Capas do YouTube e do TikTok com o rosto do streamer e o gancho (ou o texto escolhido para a capa)."""
+    from clipper.postprocess import thumbnail
+    from clipper.postprocess.captions import is_keyword
+    from clipper.postprocess.vertical import choose_layout_full
+
+    _, _, area = choose_layout_full(clip)
+    a = (area.x, area.y, area.w, area.h) if area else None
+    texto = (plano.get("capa") or plano.get("gancho") or (meta.get("curadoria") or {}).get("titulo")
+             or streamer_name(meta.get("streamer", ""))).strip()
+    return thumbnail.make_thumbnails(clip, plano["inicio"], plano["fim"], texto,
+                                     streamer_name(meta.get("streamer", "")), meta.get("plataforma", ""),
+                                     variant_path(clip, "principal").with_suffix(""), area=a, keyword=is_keyword)
 
 
 def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper_model: str = "small",
@@ -148,8 +169,8 @@ def process_clip(clip: Path, label: str, platform: str, source_url: str, whisper
     meta.update({"credito": credit_text(label, platform), "modelo_legenda": whisper_model,
                  "transcricao_s": round(t1 - t0, 1), "curadoria": cur.to_meta(), "nota_viral": cur.nota,
                  "duracao_original_s": round(duration, 2)})
-    plano = {"inicio": cur.start, "fim": cur.end, "gancho": cur.gancho, "layout": layout,
-             "emojis": style.emojis, "pausas": style.tirar_pausas, "legenda": style.legenda}
+    plano = {"inicio": cur.start, "fim": cur.end, "gancho": cur.gancho, "subtitulo": cur.subtitulo, "layout": layout,
+             "emojis": style.emojis, "pausas": style.tirar_pausas, "legenda": style.legenda, "chat": style.chat}
     out = _render(clip, meta, words, plano)
     if cur.post and out.get("estado") == "pronto":
         out["descricao"] = f"{cur.post}\n\n{out.get('descricao', '')}"
@@ -198,9 +219,13 @@ def apply_edits(clip: Path, edits: dict) -> dict:
         meta["legenda_editada"] = True
     if "gancho" in edits:
         plano["gancho"] = str(edits["gancho"]).strip()[:80]
+    if "capa" in edits:
+        plano["capa"] = str(edits["capa"]).strip()[:80]
+    if "subtitulo" in edits:
+        plano["subtitulo"] = str(edits["subtitulo"]).strip().strip("()")[:40]
     if edits.get("layout") in LAYOUTS:
         plano["layout"] = edits["layout"]
-    for k in ("emojis", "pausas", "legenda"):
+    for k in ("emojis", "pausas", "legenda", "chat"):
         if k in edits and isinstance(edits[k], bool):
             plano[k] = edits[k]
     meta.update({"estado": "renderizando"})

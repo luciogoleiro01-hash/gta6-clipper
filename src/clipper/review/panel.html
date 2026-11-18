@@ -182,6 +182,11 @@ label.rot{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .post .info h3{margin:0 0 4px;font-size:16px;font-weight:800;font-stretch:88%}
 @media (max-width:1150px){.post{grid-template-columns:110px 1fr}.post .rede{grid-column:span 2}.post .vid{width:110px}}
 
+.capas{display:flex;gap:10px;align-items:flex-end}
+.capas a{display:flex;flex-direction:column;gap:4px;color:var(--suave);font-size:12px;text-decoration:none}
+.capas img{height:120px;border-radius:var(--r1);display:block}
+.capas img.vert{height:160px}
+
 /* tabelas */
 table{width:100%;border-collapse:collapse}
 th{text-align:left;color:var(--fraco);font-weight:600;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--linha)}
@@ -447,6 +452,10 @@ function edAnalise(c){
     <p>${quando}</p></div></div>
     <div class="dims">${Object.keys(NOMES).filter(k=>notas[k]!=null).map(k=>`<div class="dim"><div class="t"><span>${NOMES[k]}</span><b>${notas[k]}/25</b></div><div class="b"><i style="width:${notas[k]*4}%"></i></div></div>`).join('')}</div>`:''}
     ${(cur.motivos||[]).length?`<ul class="motivos">${cur.motivos.slice(0,6).map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}
+    ${c.capas?`<h4 style="margin:0 0 8px">Capas</h4><div class="capas">
+      <a href="/capa/${encodeURI(c.id)}?rede=youtube&r=${c.render_s||0}" download><img src="/capa/${encodeURI(c.id)}?rede=youtube&r=${c.render_s||0}" alt="Capa do YouTube"><span>YouTube</span></a>
+      <a href="/capa/${encodeURI(c.id)}?rede=tiktok&r=${c.render_s||0}" download><img class="vert" src="/capa/${encodeURI(c.id)}?rede=tiktok&r=${c.render_s||0}" alt="Capa do TikTok"><span>TikTok</span></a></div>
+      <p class="dica" style="margin:6px 0 14px">Clique numa capa para baixar. O texto da capa muda em Ajustes.</p>`:''}
     ${c.transcricao?`<h4 style="margin:0 0 6px">Transcrição</h4><p style="margin:0;color:#DCD7F5;line-height:1.6">${esc(c.transcricao)}</p>`:''}`;
 }
 function linhaLeg(a,b,txt){
@@ -472,12 +481,16 @@ function edAjustes(c){
       <input class="campo" id="fim" type="number" step="0.1" min="0" value="${p.fim??dur}" aria-label="Fim">
       <button class="btn btn-peq" onclick="agora('fim')">agora</button></div>
       <button class="link" onclick="verOriginal()">Ver o clipe gravado inteiro</button></div>
-    <div class="grupo"><label class="rot" for="gancho">Gancho dos primeiros segundos</label>
-      <input class="campo" id="gancho" maxlength="80" value="${esc(p.gancho)}" placeholder="Vazio para não mostrar"></div>
+    <div class="grupo"><label class="rot" for="gancho">Título dos primeiros segundos</label>
+      <input class="campo" id="gancho" maxlength="80" value="${esc(p.gancho)}" placeholder="Vazio para não mostrar">
+      <label class="rot" for="subtitulo" style="margin-top:10px">Linha embaixo do título (entre parênteses)</label>
+      <input class="campo" id="subtitulo" maxlength="40" value="${esc(p.subtitulo)}" placeholder="Ex.: caiu no bait do trailer"></div>
+    <div class="grupo"><label class="rot" for="capa">Texto da capa</label>
+      <input class="campo" id="capa" maxlength="80" value="${esc(p.capa)}" placeholder="Vazio = igual ao título"></div>
     <div class="grupo"><label class="rot" for="layout">Enquadramento</label>
       <select class="campo" id="layout">${Object.entries(LAYOUTS).map(([k,v])=>`<option value="${k}" ${k===(p.layout||'auto')?'selected':''}>${v}</option>`).join('')}</select></div>
     <div class="grupo"><label class="rot">No vídeo</label><div class="chaves">
-      ${chk('o-legenda',p.legenda!==false,'Legenda')}${chk('o-emojis',p.emojis!==false,'Emojis')}${chk('o-pausas',!!p.pausas,'Tirar pausas')}</div></div>`;
+      ${chk('o-chat',p.chat!==false,'Chat da live')}${chk('o-legenda',p.legenda!==false,'Legenda')}${chk('o-emojis',p.emojis!==false,'Emojis')}${chk('o-pausas',!!p.pausas,'Tirar pausas')}</div></div>`;
 }
 function irPara(b){const v=$('#video');if(!v)return;v.currentTime=parseFloat(b.parentElement.querySelector('.ia').value)||0;v.play()}
 function addLinha(){const v=$('#video'),t=v&&!v.dataset.orig?v.currentTime:0,box=$('#linhas');if(box.querySelector('.dica'))box.innerHTML='';
@@ -499,6 +512,9 @@ function coletar(){
     const ini=parseFloat($('#ini').value), fim=parseFloat($('#fim').value);
     if(ini!==p.inicio) b.inicio=ini; if(fim!==p.fim) b.fim=fim;
     if($('#gancho').value!==(p.gancho||'')) b.gancho=$('#gancho').value;
+    if($('#subtitulo').value!==(p.subtitulo||'')) b.subtitulo=$('#subtitulo').value;
+    if($('#capa').value!==(p.capa||'')) b.capa=$('#capa').value;
+    if($('#o-chat').checked!==(p.chat!==false)) b.chat=$('#o-chat').checked;
     if($('#layout').value!==(p.layout||'auto')) b.layout=$('#layout').value;
     if($('#o-legenda').checked!==(p.legenda!==false)) b.legenda=$('#o-legenda').checked;
     if($('#o-emojis').checked!==(p.emojis!==false)) b.emojis=$('#o-emojis').checked;
@@ -533,6 +549,7 @@ async function vPostar(){
       <div class="lin">
         <button class="btn btn-pri btn-peq" onclick="abrirEnvio('${esc(c.id)}','${r}')" ${c.arquivo_existe?'':'disabled'}>Abrir envio do ${r==='youtube'?'YouTube':'TikTok'}</button>
         ${r==='youtube'?`<button class="btn btn-peq" onclick="copiar('${esc(c.id)}','${r}','descricao')">Copiar descrição</button>`:''}
+        ${(c.capas||{})[r]?`<a class="btn btn-peq" href="/capa/${encodeURI(c.id)}?rede=${r}" download>Baixar capa</a>`:''}
       </div>
       ${p?`<p class="dica" style="margin:0">${p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">Ver o post</a> · `:''}<button class="link" style="margin:0" onclick="marcarPost('${esc(c.id)}','${r}',true)">Desmarcar</button></p>`
         :`<div class="lin"><input class="campo" id="link-${r}-${esc(c.id)}" placeholder="Link do post (opcional)" style="flex:1;min-width:140px">
@@ -542,6 +559,7 @@ async function vPostar(){
     <div class="aviso"><b>Como funciona:</b> clique em <b>Abrir envio</b>. O painel copia o texto, abre a página de envio da rede e mostra o vídeo numa pasta.
       <ol class="passos"><li>Arraste o vídeo da pasta para a página de envio.</li>
       <li>Cole o texto com Ctrl+V (no YouTube, o título; depois volte aqui em <b>Copiar descrição</b>).</li>
+      <li>Capa: no TikTok, clique em <b>Editar capa → Carregar</b> e escolha a capa baixada aqui. No YouTube, use a capa em <b>Miniatura</b>, se a página oferecer; em Shorts essa opção às vezes só aparece no app do celular.</li>
       <li>Publique por lá e volte aqui em <b>Marcar como postado</b>.</li></ol></div>
     ${lista.length?lista.map(c=>`<article class="post">
       <div class="vid"><video src="/media/${encodeURI(c.id)}?tipo=principal" controls preload="none" poster="/thumb/${encodeURI(c.id)}"></video></div>
@@ -624,12 +642,14 @@ async function adicionar(){
 const CAMPOS=[
   ['Legenda',[['legenda','bool','Mostrar legenda'],['legenda_cor','cor','Cor da legenda'],['legenda_cor_ativa','cor','Palavra falada'],['legenda_cor_destaque','cor','Palavras-chave'],
     ['legenda_tamanho','num','Tamanho'],['legenda_palavras_por_bloco','num','Palavras por bloco'],['legenda_karaoke','bool','Destacar a palavra falada']]],
-  ['Gancho',[['gancho','bool','Mostrar gancho'],['gancho_segundos','num','Segundos na tela'],['gancho_tamanho','num','Tamanho'],['gancho_cor_texto','cor','Cor do texto'],['gancho_cor_fundo','cor','Cor da caixa']]],
+  ['Título',[['gancho','bool','Mostrar título'],['gancho_estilo','sel:titulo,caixa','Estilo'],['gancho_segundos','num','Segundos na tela'],['gancho_tamanho','num','Tamanho'],['gancho_cor_texto','cor','Cor do texto'],['gancho_cor_fundo','cor','Cor da caixa (estilo caixa)']]],
+  ['Chat da live',[['chat','bool','Mostrar o chat por cima do jogo'],['chat_max','num','Mensagens na tela'],['chat_tamanho','num','Tamanho']]],
+  ['Capa',[['capa','bool','Gerar capas do YouTube e do TikTok']]],
   ['Corte',[['versoes','sel:desfocado,camera,ambas','Versões de cada corte'],['duracao_min','num','Duração mínima (s)'],['duracao_max','num','Duração máxima (s)'],
     ['corte_inteligente','bool','Começar no início da frase'],['acompanhar_rosto','bool','Seguir o rosto'],['tirar_pausas','bool','Tirar pausas'],['emojis','bool','Emojis']]],
   ['Marca d\'água',[['marca_dagua','txt','Seu @']]],
 ];
-const ROT_VERSOES={desfocado:'Só fundo desfocado',camera:'Só câmera em cima',ambas:'As duas'};
+const ROT_VERSOES={desfocado:'Só fundo desfocado',camera:'Câmera em cima (sem câmera: desfocado)',ambas:'As duas',titulo:'Amarelo grande, sem caixa',caixa:'Texto numa caixa'};
 async function vVisual(){
   if(!S.marca){try{S.marca=await api('/api/painel/marca')}catch(e){toast(e.message);return}}
   const v=S.marca.valores;

@@ -2,7 +2,7 @@
 # Cores em #RRGGBB. Apague uma linha para voltar ao padrão. Depois de mudar, refaça o vertical na revisão.
 
 # --- Legenda ---
-legenda: true                  # false = cortes sem legenda (dá para ligar/desligar em cada corte na revisão)
+legenda: false                 # estilo Shorts from Brazuka (18/11): sem legenda; o chat aparece no lugar. true liga
 legenda_fonte: auto            # auto = Pricedown (pasta fonts) se existir, senão Impact. Ou o nome de uma fonte.
 legenda_tamanho: 86
 legenda_cor: "#FFE600"         # amarelo dos cortes
@@ -15,14 +15,23 @@ legenda_pulo: 114              # "pulo" da palavra ativa, em % (100 = sem pulo)
 
 # --- Gancho (título nos primeiros segundos) ---
 gancho: true
-gancho_segundos: 3.5
-gancho_tamanho: 72
-gancho_cor_texto: "#000000"
-gancho_cor_fundo: "#FFFFFF"
-gancho_y: 230
+gancho_estilo: titulo          # titulo = amarelo grande na divisa câmera/jogo, com a linha (entre parênteses) | caixa
+gancho_segundos: 7
+gancho_tamanho: 116
+gancho_cor_texto: "#FFD21F"    # amarelo do título
+gancho_cor_fundo: "#FFFFFF"    # só no estilo caixa
+gancho_y: 230                  # só no estilo caixa
+
+# --- Chat da live por cima do jogo ---
+chat: true
+chat_max: 5                    # mensagens na tela ao mesmo tempo
+chat_tamanho: 34
+
+# --- Capa (miniatura) ---
+capa: true                     # gera capa para o YouTube (1280×720) e para o TikTok (1080×1920)
 
 # --- Emojis sobre a legenda ---
-emojis: true
+emojis: false                  # desligado no estilo Brazuka
 emoji_tamanho: 120
 emoji_intervalo_min: 4.0       # no máximo 1 emoji a cada 4 segundos
 
@@ -36,7 +45,7 @@ pausa_max: 1.2                 # segundos de silêncio a partir dos quais corta
 limpar_audio: false            # redução de ruído (desligada: deixava a voz e o jogo abafados)
 
 # --- Versões de cada corte ---
-versoes: desfocado             # padrão: jogo inteiro com fundo desfocado | camera | ambas
+versoes: camera                # câmera em cima e jogo embaixo (sem câmera: fundo desfocado) | desfocado | ambas
 
 # --- Marca d'água (o MARCA_DAGUA do .env tem prioridade) ---
 marca_dagua: "@gtheftclipsbr"

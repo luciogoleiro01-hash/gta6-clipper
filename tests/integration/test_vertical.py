@@ -135,8 +135,12 @@ def test_watermark_configurable_and_can_be_disabled(tmp_path: Path, monkeypatch:
     assert not (tmp_path / "w_vertical.marca.txt").exists()
 
 
-def test_caption_edit_keeps_times_and_rerenders(tmp_path: Path) -> None:
+def test_caption_edit_keeps_times_and_rerenders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from clipper.postprocess.job import apply_caption_edits, apply_edits, read_meta, write_meta
+
+    marca = tmp_path / "marca.yaml"
+    marca.write_text("legenda: true\ncapa: false\n", encoding="utf-8")  # o padrão agora é sem legenda
+    monkeypatch.setenv("MARCA_ARQUIVO", str(marca))
 
     src = _clip(tmp_path / "e.mp4", 4)
     write_meta(src, {"estado": "pronto", "streamer": "Cross", "plataforma": "youtube", "origem": "https://y/x",
@@ -176,7 +180,7 @@ def test_full_plan_window_hook_emojis_pauses(tmp_path: Path) -> None:
     d = float(_probe(tmp_path / "p_vertical.mp4")["format"]["duration"])
     assert abs(d - info["duracao_s"]) < 0.35
     ass = (tmp_path / "p_vertical.ass").read_text(encoding="utf-8")
-    assert "Gancho,,0,0,0,," in ass and "OLHA A POLÍCIA" in ass
+    assert "Titulo,,0,0,0,," in ass and "OLHA A POLÍCIA" in ass   # estilo "titulo" (padrão desde 18/11)
 
 
 def test_caption_font_found_in_project_fonts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -259,10 +263,42 @@ def test_timed_caption_blocks_from_editor(tmp_path: Path) -> None:
 
 def test_blur_watermark_on_video_and_two_pass_loudness(tmp_path: Path) -> None:
     """18/11: no fundo desfocado a marca fica em cima do vídeo do jogo; volume com ganho fixo (sem "respirar")."""
-    from clipper.postprocess.vertical import VIDEO_Y, WATERMARK_Y, loudnorm_filter, watermark_y
+    from clipper.postprocess.vertical import TOP_H, VIDEO_Y, WATERMARK_Y, loudnorm_filter, watermark_y
 
-    assert watermark_y("blur") == VIDEO_Y + 22 and watermark_y("stack") == WATERMARK_Y
+    assert watermark_y("blur") == VIDEO_Y + 22 and watermark_y("center") == WATERMARK_Y
+    assert watermark_y("stack") == TOP_H - 52   # estilo de live: na base da câmera
     src = _clip(tmp_path / "l.mp4", 3)
     f = loudnorm_filter(src, 0.0, 3.0)
     assert f.startswith("loudnorm=I=-14") and ("linear=true" in f or f == "loudnorm=I=-14:TP=-1.5:LRA=11")
     assert loudnorm_filter(tmp_path / "nao_existe.mp4", 0, 3) == "loudnorm=I=-14:TP=-1.5:LRA=11"
+
+
+def test_live_style_title_and_chat_in_video(tmp_path: Path) -> None:
+    """Estilo de live (18/11): título amarelo com subtítulo e chat da live; o chat nunca cobre o crédito."""
+    import re
+
+    from clipper.postprocess.style import Style
+    from clipper.postprocess.vertical import CREDIT_Y, RenderPlan, render_plan
+
+    src = _clip(tmp_path / "c.mp4", 6)
+    chat = [[1.0, "ana", "KKKKKK"], [2.0, "nightbot", "siga"], [3.0, "bob", "que isso"], [9.0, "fora", "depois"]]
+    info = render_plan(src, tmp_path / "c_vertical.mp4", RenderPlan(
+        credit="@Fulano · Twitch", start=0.5, end=5.5, hook="olha isso", subtitle="caiu no bait", layout="blur",
+        style=Style(), chat=chat, captions=False))
+    assert info["chat_mensagens"] == 2   # sem o bot e sem a mensagem fora do trecho
+    ass = (tmp_path / "c_vertical.ass").read_text(encoding="utf-8")
+    assert "OLHA ISSO" in ass and "(CAIU NO BAIT)" in ass and "KKKKKK" in ass and "siga" not in ass
+    ys = [int(m) for m in re.findall(r"ChatMsg,,0,0,0,,\{\\an7\\pos\(\d+,(\d+)\)", ass)]
+    assert ys and max(ys) < CREDIT_Y - 30
+
+
+def test_signals_keep_chat_for_the_cut(tmp_path: Path) -> None:
+    from clipper.signals.pipeline import StreamSignals
+
+    sig = StreamSignals.__new__(StreamSignals)  # sem abrir conexão de chat
+    import threading
+    from collections import deque
+
+    sig._lock = threading.Lock()
+    sig.chat_log = deque([(1_000, "a", "oi"), (5_000, "b", "KKKK"), (9_000, "c", "fim")])
+    assert sig.chat_between(4_000, 9_000) == [[1.0, "b", "KKKK"], [5.0, "c", "fim"]]

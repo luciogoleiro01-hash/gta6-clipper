@@ -35,7 +35,14 @@ class Style:
     gancho_tamanho: int = 72
     gancho_cor_texto: str = "#000000"
     gancho_cor_fundo: str = "#FFFFFF"
-    gancho_y: int = 230                    # centro do gancho (de 0 a 1920)
+    gancho_y: int = 230                    # centro do gancho (de 0 a 1920); no estilo "titulo" fica na divisa
+    gancho_estilo: str = "titulo"          # titulo (amarelo grande, sem caixa) | caixa (texto numa faixa)
+    # chat da live por cima do jogo
+    chat: bool = True
+    chat_max: int = 5                      # mensagens na tela ao mesmo tempo
+    chat_tamanho: int = 34
+    # capa (miniatura) automática
+    capa: bool = True
     # emojis
     emojis: bool = True
     emoji_tamanho: int = 120
@@ -74,9 +81,9 @@ def ass_inline(hex_color: str) -> str:
 
 _LIMITS: dict[str, tuple[float, float]] = {
     "legenda_tamanho": (40, 140), "legenda_contorno": (0, 12), "legenda_palavras_por_bloco": (1, 6),
-    "legenda_pulo": (100, 140), "gancho_segundos": (0, 10), "gancho_tamanho": (30, 110), "gancho_y": (80, 1700),
+    "legenda_pulo": (100, 140), "gancho_segundos": (0, 10), "gancho_tamanho": (30, 150), "gancho_y": (80, 1700),
     "emoji_tamanho": (60, 220), "emoji_intervalo_min": (1, 30), "duracao_min": (5, 60), "duracao_max": (10, 180),
-    "pausa_max": (0.4, 5),
+    "pausa_max": (0.4, 5), "chat_max": (1, 10), "chat_tamanho": (20, 60),
 }
 
 
@@ -119,6 +126,9 @@ def parse_style(data: object) -> Style:
     if values.get("versoes") not in (None, "ambas", "camera", "desfocado"):
         avisos.append(f"versoes: use ambas, camera ou desfocado (veio {values['versoes']!r}); usando 'ambas'")
         values.pop("versoes")
+    if values.get("gancho_estilo") not in (None, "titulo", "caixa"):
+        avisos.append(f"gancho_estilo: use titulo ou caixa (veio {values['gancho_estilo']!r}); usando 'titulo'")
+        values.pop("gancho_estilo")
     style = replace(base, **values)  # type: ignore[arg-type]
     if style.duracao_min > style.duracao_max:
         avisos.append("duracao_min maior que duracao_max: usando o padrão das duas")
