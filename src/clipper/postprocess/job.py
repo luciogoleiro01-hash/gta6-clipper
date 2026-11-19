@@ -104,7 +104,9 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
         elif extra.exists():
             extra.unlink()  # sobrou de um render anterior com outra configuração
     except RenderError as e:
-        meta.update({"estado": "erro", "erro": str(e)})
+        # guarda a fala (já traduzida, se for o caso) e o plano: "Refazer vídeo" parte daqui, sem perder a legenda
+        meta.update({"estado": "erro", "erro": str(e), "plano": plano,
+                     "palavras": [[round(w.start, 3), round(w.end, 3), w.text] for w in words]})
         write_meta(clip, meta)
         return meta
     inside = [w for w in words if plano["inicio"] <= w.start < plano["fim"]]

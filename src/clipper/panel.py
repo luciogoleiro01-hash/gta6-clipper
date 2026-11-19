@@ -104,19 +104,35 @@ class LiveController:
         from clipper.discovery.twitch import TwitchDiscovery
         from clipper.discovery.watchlist import load_watchlist
         from clipper.discovery.youtube import YouTubeDiscovery
-        from clipper.live import LiveSession, target_from_url, with_channel_name
+        from clipper.live import LiveSession, targets_from_text, with_channel_name, with_watch_language
         from clipper.tools import machine_profile
 
         cfg = self.config
         prof = machine_profile()
         lives = cfg.get("max_lives") or prof.max_lives
         tests = []
-        for u in cfg.get("links") or []:
+        links = [u for u in (cfg.get("links") or []) if u.strip()]
+        try:
+            cadastro = load_watchlist(vigia_path()) if links else []
+        except Exception:  # noqa: BLE001 — sem lista: só links aceitos
+            cadastro = []
+        for u in links:
             try:
-                tests.append(await asyncio.to_thread(with_channel_name, target_from_url(u)))
+                for t in targets_from_text(u, cadastro):  # link ou nome de quem está em Streamers
+                    if all(t.key != x.key for x in tests):
+                        tests.append(await asyncio.to_thread(with_channel_name, t))
             except ValueError as e:
                 self.log(f"AVISO {e}")
         entries = load_watchlist(vigia_path()) if cfg.get("modo") == "vigia" else []
+        if tests:  # link avulso de quem está na vigia: idioma de lá (IShowSpeed → legenda traduzida)
+            try:
+                lookup = entries or load_watchlist(vigia_path())
+            except Exception:  # noqa: BLE001 — sem vigia, o link segue em português
+                lookup = []
+            tests = [with_watch_language(t, lookup) for t in tests]
+            for t in tests:
+                if t.language != "pt":
+                    self.log(f"{t.label}: live em {t.language} → legenda traduzida para português")
         self.log(f"Modo ao vivo ligado: até {lives} lives, nota mínima {cfg.get('limiar')}"
                  + (f", vigiando {len(entries)} streamers" if entries else "")
                  + (f", {len(tests)} link(s)" if tests else ""))

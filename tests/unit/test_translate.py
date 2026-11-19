@@ -124,3 +124,33 @@ def test_process_clip_without_ai_keeps_original_with_warning(monkeypatch, tmp_pa
     job.process_clip(clip, "IShowSpeed (YouTube)", "youtube", "u", language="en")
     assert [w.text for w in captured["words"]] == ["no", "way", "bro!"]
     assert "Ollama" in captured["meta"]["aviso_traducao"] and "traducao" not in captured["meta"]
+
+
+def test_translate_retries_when_local_model_miscounts(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from clipper.postprocess import translate
+
+    replies = iter(['{"linhas": ["só uma"]}', "", '{"linhas": ["caraca", "mano"]}'])
+    monkeypatch.setattr(translate, "ask_llm", lambda *a, **k: next(replies))
+    assert translate.translate_lines(["wow", "bro"], "en", "ollama") == ["caraca", "mano"]
+
+
+def test_slow_ollama_still_detected(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import httpx
+
+    from clipper.postprocess import curation
+
+    calls = []
+
+    class R:
+        def json(self) -> dict:
+            return {"models": [{"name": "qwen2.5:7b"}]}
+
+    def get(url, timeout):  # type: ignore[no-untyped-def]
+        calls.append(timeout)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("ocupado")
+        return R()
+
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.delenv("OLLAMA_MODELO", raising=False)
+    assert curation._ollama_model() == "qwen2.5:7b" and calls[0] > 1.0

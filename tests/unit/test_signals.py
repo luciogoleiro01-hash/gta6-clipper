@@ -168,3 +168,49 @@ def test_youtube_chat_restarts_and_dedupes(tmp_path, monkeypatch) -> None:  # ty
     second = tail.poll()
     assert [m[2] for m in second] == ["caraca"]              # "kkkk" repetido no 2º lote é descartado
     assert not list(tmp_path.glob("chat_1.*"))               # arquivo da rodada anterior apagado
+
+
+def test_kick_chatroom_falls_back_to_streamlink_when_cloudflare_blocks(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A Kick recusa (403) a consulta simples: o id da sala vem pelo caminho do Streamlink, que grava a live."""
+    import asyncio
+
+    import httpx
+
+    from clipper.signals import chat_kick
+
+    blocked = httpx.MockTransport(lambda req: httpx.Response(403, text="Just a moment..."))
+    monkeypatch.setattr(chat_kick, "_chatroom_via_streamlink", lambda slug: 4242 if slug == "coringa" else None)
+
+    async def run() -> tuple[int | None, int | None]:
+        async with httpx.AsyncClient(transport=blocked) as c:
+            a = await chat_kick.chatroom_id("coringa", c)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda req: httpx.Response(200, json={"chatroom": {"id": 77}}))) as c:
+            b = await chat_kick.chatroom_id("allanstag", c)
+        return a, b
+
+    assert asyncio.run(run()) == (4242, 77)
+
+
+def test_kick_pusher_key_comes_from_kick_with_fallback() -> None:
+    import asyncio
+
+    import httpx
+
+    from clipper.signals import chat_kick
+
+    def kick(req: httpx.Request) -> httpx.Response:
+        assert b"pusher" in req.content and b"centrifugo" not in req.content
+        return httpx.Response(200, json={"data": {"connections": [
+            {"credentials": {"app_key": "novachave123", "cluster": "eu"}, "provider": "pusher"}], "mode": "websocket"}})
+
+    async def run() -> tuple[str, str]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(kick)) as c:
+            a = await chat_kick.pusher_url(c)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500))) as c:
+            b = await chat_kick.pusher_url(c)
+        return a, b
+
+    a, b = asyncio.run(run())
+    assert a.startswith("wss://ws-eu.pusher.com/app/novachave123?")
+    assert "/app/34bf7a0ff419a2a775b9?" in b and "32cbd69e4b950bf97679" not in b   # a chave antiga dá erro 4001

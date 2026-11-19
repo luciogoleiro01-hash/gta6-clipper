@@ -127,6 +127,48 @@ def youtube_live_video(url: str, timeout: float = 40.0) -> tuple[str, str] | Non
     return None
 
 
+def _plain(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def targets_from_text(text: str, entries: list[WatchEntry]) -> list[Target]:
+    """Um item da caixa "Links": link, ou o nome de alguém da lista de streamers (ex.: "IShowSpeed").
+
+    Nome → o 1º canal cadastrado dele (YouTube, depois Twitch, depois Kick): um só, para não gravar a
+    mesma live duas vezes quando ele transmite em mais de um lugar. Quer outro? Cole o link.
+    "@handle" sozinho vira o canal do YouTube. Não reconheceu → ValueError (o painel avisa).
+    """
+    u = text.strip()
+    if "/" in u or "." in u:
+        return [target_from_url(u)]
+    if u.startswith("@") and len(u) > 1:
+        return [target_from_url(f"https://www.youtube.com/{u}")]
+    for e in entries:
+        if _plain(e.nome) == _plain(u) and _plain(u):
+            urls = ([f"https://www.youtube.com/channel/{c}" if c.startswith("UC") else f"https://www.youtube.com/{c}"
+                     for c in e.youtube if c.startswith(("UC", "@"))]
+                    + [f"https://www.twitch.tv/{c}" for c in e.twitch] + [f"https://kick.com/{c}" for c in e.kick])
+            if urls:
+                return [target_from_url(urls[0])]
+            raise ValueError(f"{e.nome} está na lista, mas sem canal cadastrado: adicione em Streamers")
+    raise ValueError(f"não reconheci o link: {u} (cole o link da live ou o nome de alguém da lista de streamers)")
+
+
+def with_watch_language(t: Target, entries: list[WatchEntry]) -> Target:
+    """Link avulso (ensaio) de alguém que está na vigia: usa o idioma marcado lá (spec 008).
+
+    Sem isso, um link do IShowSpeed era transcrito como português e a legenda não era traduzida.
+    Casa pelo canal (Twitch/Kick/ID do YouTube) ou pelo nome do canal no rótulo.
+    """
+    ident = t.key.split(":", 1)[1].lower() if ":" in t.key else ""
+    name = t.label.rsplit(" (", 1)[0].strip().lstrip("@").lower()
+    for e in entries:
+        chans = {c.lower() for p, c in e.channels() if p == t.platform}
+        if ident in chans or name == e.nome.strip().lower():
+            return replace(t, language=e.idioma) if e.idioma != t.language else t
+    return t
+
+
 def with_channel_name(t: Target) -> Target:
     """Troca o código do vídeo pelo nome do canal no rótulo (vira o @ do crédito).
 

@@ -342,9 +342,14 @@ def _ollama_model() -> str | None:
     import httpx
 
     want = os.environ.get("OLLAMA_MODELO", "").strip()
-    try:
-        tags = httpx.get(f"{_ollama_url()}/api/tags", timeout=1.0).json().get("models", [])
-    except Exception:  # noqa: BLE001 — Ollama não está rodando
+    tags = None
+    for wait in (3.0, 8.0):  # PC ocupado com o Whisper responde devagar; 1 s fazia a tradução desistir à toa
+        try:
+            tags = httpx.get(f"{_ollama_url()}/api/tags", timeout=wait).json().get("models", [])
+            break
+        except Exception:  # noqa: BLE001 — Ollama não está rodando (ou ainda não respondeu)
+            continue
+    if tags is None:
         return None
     names = [m.get("name", "") for m in tags]
     if want:
@@ -368,9 +373,10 @@ def ask_llm(prompt: str, kind: str, timeout: float = 25.0, max_tokens: int = 500
             model = _ollama_model()
             if not model:
                 return None
-            r = httpx.post(f"{_ollama_url()}/api/generate", timeout=max(timeout, 90.0),
+            # 1ª chamada carrega o modelo na placa (lento com o Whisper ocupando o PC); depois ele fica carregado
+            r = httpx.post(f"{_ollama_url()}/api/generate", timeout=max(timeout, 240.0),
                            json={"model": model, "prompt": prompt, "stream": False, "format": "json",
-                                 "options": {"temperature": 0.2}})
+                                 "keep_alive": "30m", "options": {"temperature": 0.2}})
             r.raise_for_status()
             return str(r.json().get("response", ""))
     except Exception:  # noqa: BLE001 — IA é opcional

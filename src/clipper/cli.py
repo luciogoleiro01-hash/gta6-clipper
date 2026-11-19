@@ -386,6 +386,16 @@ def ao_vivo(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     entries = load_watchlist(vigia) if vigia else []
+    if tests:  # ensaio com link: quem está na vigia leva o idioma marcado lá (legenda traduzida, spec 008)
+        from pathlib import Path
+
+        from clipper.live import with_watch_language
+
+        lookup = entries or (load_watchlist("config/vigia.yaml") if Path("config/vigia.yaml").exists() else [])
+        tests = [with_watch_language(t, lookup) for t in tests]
+        for t in tests:
+            if t.language != "pt":
+                typer.echo(f"{t.label}: live em {t.language} → legenda traduzida para português")
     typer.echo(f"GTA6 Clipper — modo ao vivo · {prof.threads} threads → até {lives} lives · ffmpeg: {ff}")
     if entries:
         modo = " · QUALQUER JOGO (ensaio)" if qualquer_jogo else ""
@@ -432,6 +442,8 @@ def vertical(
     plataforma: str = typer.Option("twitch", "--plataforma", help="twitch, youtube ou kick"),
     origem: str = typer.Option("", "--origem", help="Link da live original (vai na descrição)"),
     layout: str = typer.Option("auto", "--layout", help="auto, stack, follow, blur, center"),
+    idioma: str = typer.Option("", "--idioma", help="Idioma falado: pt, en ou es (vazio = o gravado no clipe). "
+                                                   "Diferente de pt: legenda traduzida para português"),
 ) -> None:
     """Gera o vertical com legenda e crédito para clipes já existentes; aparecem no revisar."""
     from pathlib import Path
@@ -449,7 +461,7 @@ def vertical(
             continue
         typer.echo(f"Gerando vertical de {p.name}...")
         m = process_clip(p, label, plataforma, origem, whisper_model=prof.whisper_model, layout=layout,
-                         language=None)
+                         language=idioma.strip().lower() or None)
         if m.get("estado") == "pronto":
             typer.echo(f"  pronto em {m.get('transcricao_s', 0) + m.get('render_s', 0):.0f} s"
                        f" · layout {m.get('layout')} · {m.get('legendas', 0)} palavras"
