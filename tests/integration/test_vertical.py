@@ -304,3 +304,49 @@ def test_signals_keep_chat_for_the_cut(tmp_path: Path) -> None:
     sig._lock = threading.Lock()
     sig.chat_log = deque([(1_000, "a", "oi"), (5_000, "b", "KKKK"), (9_000, "c", "fim")])
     assert sig.chat_between(4_000, 9_000) == [[1.0, "b", "KKKK"], [5.0, "c", "fim"]]
+
+
+def test_relative_output_dir_with_fixed_headline_and_spoiler(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """O app grava em data/clipes/<dia>/ (caminho relativo) e roda o ffmpeg dentro dessa pasta:
+    o PNG do título fixo e o do aviso de spoiler precisam ser achados mesmo assim."""
+    from clipper.postprocess.style import Style
+    from clipper.postprocess.vertical import RenderPlan, render_plan
+
+    monkeypatch.chdir(tmp_path)
+    day = Path("data") / "clipes" / "2026-11-18"
+    day.mkdir(parents=True)
+    src = _clip(day / "r.mp4", 6)
+    info = render_plan(src, day / "r_vertical.mp4", RenderPlan(
+        credit="@Fulano · YouTube", hook="ele precisa de dinheiro", layout="blur",
+        style=Style(gancho_estilo="fixo", aviso_spoiler=True)))
+    assert info["titulo_fixo"] is True and info["aviso_spoiler"] is True
+    assert (day / "r_vertical.mp4").exists() and (day / "r_vertical.titulo.png").exists()
+
+
+def test_stack_caption_goes_below_fixed_title(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Título fixo fica na divisa da câmera com o jogo: a legenda não pode ficar por cima dele."""
+    import re
+
+    from PIL import Image
+
+    from clipper.postprocess import vertical
+    from clipper.postprocess.captions import W_
+    from clipper.postprocess.style import Style
+    from clipper.postprocess.vertical import TOP_H, Box, RenderPlan, render_plan
+
+    moldura = Box(2, 318, 246, 136)   # facecam do Gaules (720p), como no teste de geometria
+    monkeypatch.setattr(vertical, "choose_layout_full",
+                        lambda src: ("stack", vertical.fit_aspect(moldura, 111, 434, 1080 / 830), moldura))
+    monkeypatch.setattr(vertical, "detect_face", lambda *a, **k: None)   # sem acompanhar rosto no teste
+
+    src = _clip(tmp_path / "s.mp4", 6)
+    words = [W_(0.5, 0.9, "caraca"), W_(0.9, 1.4, "mano"), W_(1.4, 2.0, "olha")]
+    info = render_plan(src, tmp_path / "s_vertical.mp4", RenderPlan(
+        credit="@Fulano · YouTube", words=words, hook="ele precisa de dinheiro", layout="stack",
+        style=Style(gancho_estilo="fixo", aviso_spoiler=False, legenda=True), captions=True))
+    assert info["layout"] == "stack" and info["titulo_fixo"] is True
+    title_bottom = TOP_H + Image.open(tmp_path / "s_vertical.titulo.png").height // 2
+    ass = (tmp_path / "s_vertical.ass").read_text(encoding="utf-8")
+    ys = [int(y) for y in re.findall(r"\\pos\(\d+,(\d+)\)", ass)]
+    caption_top = min(ys) - int(Style().legenda_tamanho * 2.4)   # legenda ancorada embaixo
+    assert ys and caption_top >= title_bottom

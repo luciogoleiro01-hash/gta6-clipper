@@ -405,7 +405,9 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
                 "decidido_ms": m.get("decidido_ms"), "nota_viral": m.get("nota_viral"),
                 "arquivo": arq[0] if arq else None, "arquivo_existe": bool(arq) and Path(arq[0]).exists(),
                 "textos": posting.texts_for(m), "postagens": m.get("postagens") or {},
-                "capas": {k: Path(v).exists() for k, v in (m.get("capas") or {}).items()},
+                # só as capas das redes: o meta também guarda "tempo_s" (momento do quadro), que não é arquivo
+                "capas": {k: Path(v).exists() for k, v in (m.get("capas") or {}).items()
+                          if k in posting.REDES and isinstance(v, str)},
                 "duracao_s": (m.get("plano") or {}).get("fim", 0) - (m.get("plano") or {}).get("inicio", 0)}
 
     @app.get("/api/aprovados")

@@ -17,6 +17,7 @@ from clipper.postprocess.captions import W_, WordLike, words_from_lines
 from clipper.postprocess.curation import ask_llm, parse_json_loose, provider, sentences
 
 NOMES = {"en": "inglês", "es": "espanhol"}
+TENTATIVAS = 3
 MAX_PALAVRAS = 14   # frase longa é cortada: legenda traduzida fica perto do que está sendo dito
 
 PROMPT = """Traduza as falas de uma live de GTA 6 do {idioma} para o português do Brasil, para legenda de corte.
@@ -47,14 +48,16 @@ def translate_lines(lines: Sequence[str], src: str, kind: str | None = None) -> 
     if kind == "regras":
         return None
     falas = "\n".join(f"{i + 1}. {t}" for i, t in enumerate(lines))
-    raw = ask_llm(PROMPT.format(idioma=NOMES.get(src, src), n=len(lines), falas=falas), kind,
-                  timeout=40.0, max_tokens=1500)
-    d = parse_json_loose(raw or "")
-    got = d.get("linhas") if d else None
-    if not isinstance(got, list) or len(got) != len(lines):
-        return None
-    out = [str(x).strip().lstrip("0123456789. ").strip() for x in got]
-    return out if all(out) else None
+    prompt = PROMPT.format(idioma=NOMES.get(src, src), n=len(lines), falas=falas)
+    for _ in range(TENTATIVAS):  # modelo local às vezes erra o número de linhas ou demora: tenta de novo
+        raw = ask_llm(prompt, kind, timeout=40.0, max_tokens=1500)
+        d = parse_json_loose(raw or "")
+        got = d.get("linhas") if d else None
+        if isinstance(got, list) and len(got) == len(lines):
+            out = [str(x).strip().lstrip("0123456789. ").strip() for x in got]
+            if all(out):
+                return out
+    return None
 
 
 def translate_words(words: Sequence[WordLike], src: str, kind: str | None = None) -> list[W_] | None:

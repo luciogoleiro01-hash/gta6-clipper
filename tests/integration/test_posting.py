@@ -101,3 +101,17 @@ def test_posting_module_never_calls_network_apis() -> None:
     src = Path(posting.__file__).read_text(encoding="utf-8")
     for proibido in ("requests", "httpx", "urllib.request", "upload-post", "googleapiclient"):
         assert proibido not in src
+
+
+def test_postar_page_survives_cover_time_in_meta(tmp_path: Path) -> None:
+    """make_covers grava "tempo_s" (número) junto das capas; a página Postar dava erro 500."""
+    cid = _clip(tmp_path)
+    mp4 = tmp_path / "clipes" / f"{cid}.mp4"
+    capa = mp4.with_name("capa.jpg")
+    capa.write_bytes(b"j")
+    m = read_meta(mp4)
+    m["capas"] = {"youtube": str(capa), "tiktok": str(capa), "tempo_s": 18.21}
+    write_meta(mp4, m)
+    c = TestClient(create_app(tmp_path))
+    r = c.get("/api/aprovados")
+    assert r.status_code == 200 and r.json()[0]["capas"] == {"youtube": True, "tiktok": True}

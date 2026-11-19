@@ -4,6 +4,7 @@
 2. Assina `chatrooms.<id>.v2` e repassa cada `ChatMessageEvent`.
 
 Até 18/11 a Kick não tinha chat no clipador: a nota dependia só do volume e quase nunca passava do limite.
+Out/2026: a Kick trocou a chave do Pusher (a antiga dá erro 4001); a chave atual vem de `pusher_url()`.
 """
 
 from __future__ import annotations
@@ -18,8 +19,11 @@ from datetime import datetime
 import httpx
 import websockets
 
-PUSHER_URL = ("wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679"
-              "?protocol=7&client=js&version=8.4.0&flash=false")
+# A Kick troca a chave do Pusher sem aviso (out/2026: 32cbd69e… → 34bf7a0f…). Pergunta a atual ao mesmo
+# endereço que o site usa; se falhar, usa a reserva abaixo.
+REALTIME_API = "https://web.kick.com/api/v1/realtime/connection"
+PUSHER_KEY, PUSHER_CLUSTER = "34bf7a0ff419a2a775b9", "us2"
+PUSHER_URL = "wss://ws-{cluster}.pusher.com/app/{key}?protocol=7&client=js&version=8.4.0&flash=false"
 CHANNEL_API = "https://kick.com/api/v2/channels/{slug}"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                          "Chrome/131.0 Safari/537.36", "Accept": "application/json"}
@@ -54,20 +58,77 @@ def parse_event(raw: str) -> tuple[int, str, str] | None:
     return ts, user.lower(), text
 
 
+async def pusher_url(client: httpx.AsyncClient | None = None) -> str:
+    """Endereço do Pusher com a chave que a Kick usa hoje (pedindo só "pusher": com centrifugo ela muda de sistema)."""
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=10, headers=HEADERS, follow_redirects=True)
+    key, cluster = PUSHER_KEY, PUSHER_CLUSTER
+    try:
+        r = await client.post(REALTIME_API, json={"accepted_providers": ["pusher"]})
+        if r.status_code == 200:
+            for c in ((r.json() or {}).get("data") or {}).get("connections") or []:
+                cred = c.get("credentials") or {}
+                if c.get("provider") == "pusher" and cred.get("app_key"):
+                    key, cluster = str(cred["app_key"]), str(cred.get("cluster") or "us2")
+                    break
+    except (httpx.HTTPError, ValueError, AttributeError, TypeError):
+        pass
+    finally:
+        if own:
+            await client.aclose()
+    return PUSHER_URL.format(cluster=cluster, key=key)
+
+
+def _room_from(payload: object) -> int | None:
+    room = (payload or {}).get("chatroom") or {} if isinstance(payload, dict) else {}
+    try:
+        return int(room["id"]) if room.get("id") else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _chatroom_via_streamlink(slug: str) -> int | None:
+    """Mesmo caminho da gravação: o plugin Kick do Streamlink passa pelo Cloudflare (cookies do Chrome).
+
+    Usa a sessão do plugin (adaptador TLS, cabeçalhos e cookies em cache); se vier 403, ele resolve o
+    desafio com o Chrome do PC uma vez e guarda os cookies. Qualquer falha → None (fica só o volume).
+    """
+    try:
+        from streamlink import Streamlink
+
+        session = Streamlink()
+        _name, plugin_cls, url = session.resolve_url(f"https://kick.com/{slug.lower()}")
+        plugin = plugin_cls(session, url)
+        with contextlib.suppress(Exception):
+            plugin.load_cookies()
+        api = CHANNEL_API.format(slug=slug.lower())
+        for tentativa in range(2):
+            r = plugin.session.http.get(api, headers=plugin._get_api_headers(), raise_for_status=False)
+            if r.status_code == 200:
+                return _room_from(r.json())
+            if r.status_code != 403 or tentativa or not plugin._get_cookies_from_webbrowser():
+                return None
+    except Exception:  # noqa: BLE001 — Streamlink mudou, sem Chrome etc.
+        return None
+    return None
+
+
 async def chatroom_id(slug: str, client: httpx.AsyncClient | None = None) -> int | None:
+    """Id da sala de chat. 1º: consulta simples; o Cloudflare da Kick costuma recusar (403) → 2º: Streamlink."""
     own = client is None
     client = client or httpx.AsyncClient(timeout=15, headers=HEADERS, follow_redirects=True)
     try:
         r = await client.get(CHANNEL_API.format(slug=slug.lower()))
-        if r.status_code != 200:
-            return None
-        room = (r.json() or {}).get("chatroom") or {}
-        return int(room["id"]) if room.get("id") else None
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        return None
+        if r.status_code == 200:
+            room = _room_from(r.json())
+            if room:
+                return room
+    except (httpx.HTTPError, ValueError):
+        pass
     finally:
         if own:
             await client.aclose()
+    return await asyncio.to_thread(_chatroom_via_streamlink, slug)
 
 
 async def run_kick_chat(slug: str, on_message: OnMessage, stop: asyncio.Event,
@@ -86,7 +147,7 @@ async def run_kick_chat(slug: str, on_message: OnMessage, stop: asyncio.Event,
                 await asyncio.sleep(min(300, 15 * attempt))
                 continue
         try:
-            async with websockets.connect(PUSHER_URL, open_timeout=15, ping_interval=None) as ws:
+            async with websockets.connect(await pusher_url(), open_timeout=15, ping_interval=None) as ws:
                 await ws.send(json.dumps({"event": "pusher:subscribe",
                                           "data": {"auth": "", "channel": f"chatrooms.{room}.v2"}}))
                 attempt = 0
@@ -99,6 +160,10 @@ async def run_kick_chat(slug: str, on_message: OnMessage, stop: asyncio.Event,
                     if '"pusher:ping"' in str(raw):
                         await ws.send(json.dumps({"event": "pusher:pong", "data": {}}))
                         continue
+                    if '"pusher:error"' in str(raw):  # ex.: 4001, chave trocada → reconecta pedindo a nova
+                        if on_status and attempt == 0:
+                            on_status(f"chat da Kick recusou a conexão para {slug}; tentando de novo")
+                        raise ConnectionError(str(raw)[:200])
                     msg = parse_event(str(raw))
                     if msg:
                         on_message(*msg)

@@ -347,9 +347,11 @@ function vAoVivo(){
       <div><label class="rot">O que gravar</label><div class="seg" role="group">
         <button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vAoVivo()">Lista de streamers</button>
         <button class="${S.modo==='links'?'on':''}" onclick="S.modo='links';vAoVivo()">Links</button></div>
-        ${S.modo==='links'?`<textarea class="campo" id="links" style="margin-top:10px" placeholder="Um link por linha: twitch.tv/…, youtube.com/watch?v=…, kick.com/…">${esc(S.links)}</textarea>`
+        ${S.modo==='links'?`<textarea class="campo" id="links" rows="4" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista (ex.: IShowSpeed)">${esc(S.links)}</textarea>
+          <p class="dica">Um por linha: link, ou o nome de quem já está em Streamers. Todos gravam ao mesmo tempo: no notebook, mais de 2 pode pesar.</p>`
         :`<p class="dica">Sem marcar ninguém, grava os mais assistidos da lista que estiverem em GTA VI. Marque para gravar só esses:</p>
-          <div class="chaves" style="margin-top:8px">${listaPre.map(v=>`<label class="chave"><input type="checkbox" ${escolhaPre.has(v.nome)?'checked':''} onchange="marcarPre('${esc(v.nome)}',this.checked)">${esc(v.nome)}</label>`).join('')||'<span class="dica">Carregando a lista…</span>'}</div>`}</div>
+          <div class="chaves" style="margin-top:8px">${listaPre.map(v=>`<label class="chave"><input type="checkbox" ${escolhaPre.has(v.nome)?'checked':''} onchange="marcarPre('${esc(v.nome)}',this.checked)">${esc(v.nome)}</label>`).join('')||'<span class="dica">Carregando a lista…</span>'}</div>
+          <p class="dica" style="margin-top:8px">Falta alguém? Adicione em <a href="#streamers">Streamers</a> e ele aparece aqui.</p>`}</div>
       <div><label class="rot" for="limiar">Nota mínima para cortar sozinho: <b id="limiar-v">${S.limiar.toFixed(2)}</b></label>
         <input id="limiar" type="range" min="0.25" max="0.7" step="0.05" value="${S.limiar}" style="width:100%;accent-color:var(--laranja)"
           oninput="S.limiar=parseFloat(this.value);$('#limiar-v').textContent=S.limiar.toFixed(2)">
@@ -398,7 +400,7 @@ async function salvarEscolha(auto){
 }
 async function ligar(){
   const body={modo:S.modo,limiar:S.limiar,max_lives:S.maxLives||2,escolhidos:S.modo==='vigia'?[...(S.escolhaPre||[])]:[]};
-  if(S.modo==='links'){S.links=$('#links').value;body.links=S.links.split('\n');body.qualquer_jogo=$('#qj').checked}
+  if(S.modo==='links'){S.links=$('#links').value;body.links=S.links.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);body.qualquer_jogo=$('#qj').checked}
   try{await post('/api/painel/ao-vivo/ligar',body);toast('Modo ao vivo ligado');await carregarStatus();render()}catch(e){toast(e.message)}
 }
 async function desligar(){

@@ -618,6 +618,19 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     # legenda + gancho
     font_name, fontsdir, font_desc = _resolve_font(style)
     caption_y = {"stack": TOP_H - 14, "follow": 1400, "center": 1400}.get(layout, VIDEO_Y + VIDEO_H + 250)
+    headline_on = bool(plan.hook and style.gancho and style.gancho_estilo == "fixo")
+    headline_file: Path | None = None
+    headline_h = 0
+    if headline_on:
+        from PIL import Image
+
+        from clipper.postprocess.headline import headline_png
+
+        headline_file = headline_png(plan.hook or "", workdir / f"{out.stem}.titulo.png")
+        headline_h = Image.open(headline_file).height
+        if layout == "stack":
+            # o título fixo fica centrado na divisa: a legenda (ancorada embaixo) desce para baixo dele
+            caption_y = TOP_H + headline_h // 2 + 24 + int(style.legenda_tamanho * 2.4)
     ass_name = None
     shown = words if captions_on else []
     title_y, chat_area = overlay_geometry(layout)
@@ -647,7 +660,9 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     # emojis (PNG por cima, no tempo final)
     cues = plan_emojis(words, style.emoji_intervalo_min) if emojis_on and words else []
     size = style.emoji_tamanho
-    if layout == "stack":
+    if layout == "stack" and headline_on:
+        emoji_y = caption_y + 24                  # abaixo da legenda, que já está abaixo do título
+    elif layout == "stack":
         emoji_y = TOP_H + 26                      # logo abaixo da divisão, sem cobrir o rosto
     elif layout == "blur":
         emoji_y = caption_y + 24                  # abaixo da legenda, na faixa desfocada
@@ -692,26 +707,21 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     def add_png(path: Path, x: str, y: str, enable: str) -> None:
         nonlocal graph, last, n_in
         n_in += 1
-        inputs.extend(["-loop", "1", "-t", f"{final_dur:.3f}", "-i", str(path)])
+        # o ffmpeg roda com cwd=workdir; um caminho relativo (data/clipes/...) não seria achado lá dentro
+        inputs.extend(["-loop", "1", "-t", f"{final_dur:.3f}", "-i", str(path.resolve())])
         idx = len(cues) + n_in
         graph += f";[{idx}:v]format=rgba[p{n_in}];[{last}][p{n_in}]overlay=x={x}:y={y}:enable='{enable}'[q{n_in}]"
         last = f"q{n_in}"
     for k, c in enumerate(cues):
         idx = k + 1
-        inputs += ["-i", str(c.path)]
+        inputs += ["-i", str(Path(c.path).resolve())]
         a, b = c.start, min(c.end, final_dur)
         graph += (f";[{idx}:v]scale={size}:{size}:flags=lanczos,format=rgba[e{k}];"
                   f"[{last}][e{k}]overlay=x=(W-w)/2:y='{emoji_y}-36*max(0\\,1-(t-{a:.2f})*6)':"
                   f"enable='between(t,{a:.2f},{b:.2f})'[o{k}]")
         last = f"o{k}"
-    headline_on = bool(plan.hook and style.gancho and style.gancho_estilo == "fixo")
-    if headline_on:
-        from clipper.postprocess.headline import headline_png
-
-        png = headline_png(plan.hook or "", workdir / f"{out.stem}.titulo.png")
-        from PIL import Image
-
-        ph = Image.open(png).height
+    if headline_on and headline_file is not None:
+        png, ph = headline_file, headline_h
         hy = {"stack": TOP_H - ph // 2, "blur": VIDEO_Y - ph - 30}.get(layout, 300)
         en = f"not(between(t,{zoom[0]},{zoom[1]}))" if zoom else "1"
         add_png(png, "0", str(hy), en)
@@ -732,7 +742,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
         graph += f";[0:a]{af}{loudnorm_filter(src, start, dur)}[a]"
         audio = ["-map", "[a]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y",
-           "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), *inputs,
+           "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(Path(src).resolve()), *inputs,
            "-filter_complex", graph, "-map", "[v]", *audio, "-r", str(plan.fps),
            *video_encoder(), "-movflags", "+faststart", out.name]
     r = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, timeout=900, creationflags=_NO_WINDOW)
