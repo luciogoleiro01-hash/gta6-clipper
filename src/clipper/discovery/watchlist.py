@@ -63,7 +63,9 @@ def _prio(v: object) -> int:
         return 0
 
 
-IDIOMAS = {"pt": "Português", "en": "Inglês", "es": "Espanhol"}
+IDIOMAS = {"pt": "Português", "en": "Inglês", "es": "Espanhol", "fr": "Francês", "it": "Italiano",
+           "de": "Alemão", "ar": "Árabe", "ru": "Russo", "tr": "Turco", "pl": "Polonês", "ko": "Coreano",
+           "ja": "Japonês", "zh": "Chinês", "nl": "Holandês"}  # 22/11: o ranking mundial tem lives em várias línguas
 
 
 def norm_idioma(v: object) -> str:

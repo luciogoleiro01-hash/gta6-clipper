@@ -16,7 +16,9 @@ from collections.abc import Sequence
 from clipper.postprocess.captions import W_, WordLike, words_from_lines
 from clipper.postprocess.curation import ask_llm, parse_json_loose, provider, sentences
 
-NOMES = {"en": "inglês", "es": "espanhol"}
+NOMES = {"en": "inglês", "es": "espanhol", "fr": "francês", "it": "italiano", "de": "alemão", "ar": "árabe",
+         "ru": "russo", "tr": "turco", "pl": "polonês", "ko": "coreano", "ja": "japonês", "zh": "chinês",
+         "nl": "holandês"}
 TENTATIVAS = 3
 MAX_PALAVRAS = 14   # frase longa é cortada: legenda traduzida fica perto do que está sendo dito
 

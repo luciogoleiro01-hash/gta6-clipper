@@ -87,6 +87,7 @@ class LiveStart(BaseModel):
     max_lives: int | None = None
     qualquer_jogo: bool = False
     escolhidos: list[str] = []      # nomes da lista de vigia; vazio = os mais assistidos
+    ranking: str = "mundo"          # modo brasil: mundo (os mais assistidos de todos) | brasil
 
 
 class ReceitaNova(BaseModel):
@@ -247,6 +248,29 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
         if nuvem:
             cloud.enqueue(mp4)              # aprovado por uma pessoa: pode ir para a nuvem dela (Art. II)
         return {"ok": True, "arquivo": str(video), "nuvem": nuvem}
+
+    @app.post("/api/clips/{clip_id:path}/remover")
+    def remove_approved(clip_id: str) -> dict:
+        """Desistiu de postar um aprovado: apaga a cópia aprovada e os arquivos do corte (spec 014/T1405)."""
+        mp4 = find(clip_id)
+        m = read_meta(mp4)
+        if m.get("decisao") != "aprovado":
+            raise HTTPException(409, "só dá para remover daqui um corte aprovado")
+        freed = 0
+        for a in m.get("aprovados") or [m.get("aprovado_em")]:
+            if not a:
+                continue
+            v = Path(a)
+            for f in (v, v.with_name(v.stem + ".postar.txt"), v.with_suffix(".json")):
+                if f.exists():
+                    freed += f.stat().st_size
+                    f.unlink(missing_ok=True)
+        m.update({"decisao": "descartado", "removido_de_postar": True, "decidido_ms": int(time.time() * 1000)})
+        write_meta(mp4, m)
+        freed += purge_clip(mp4)
+        m["arquivos_apagados"] = not mp4.exists()
+        write_meta(mp4, m)
+        return {"ok": True, "liberado_mb": round(freed / 1e6, 1)}
 
     @app.post("/api/clips/{clip_id:path}/nuvem", status_code=202)
     def send_to_cloud(clip_id: str) -> dict:
@@ -424,7 +448,8 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
             raise HTTPException(422, f"não está na lista de streamers: {', '.join(fora)}")
         try:
             controller.start(body.modo, [x.strip() for x in body.links if x.strip()], body.limiar, body.max_lives,
-                             body.qualquer_jogo, body.escolhidos)
+                             body.qualquer_jogo, body.escolhidos,
+                             ranking="brasil" if body.ranking == "brasil" else "mundo")
         except RuntimeError as e:
             raise HTTPException(409, str(e)) from e
         return {"ok": True}

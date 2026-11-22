@@ -74,14 +74,15 @@ class LiveController:
         return self.thread is not None and self.thread.is_alive()
 
     def start(self, modo: str = "vigia", links: list[str] | None = None, limiar: float = 0.40,
-              max_lives: int | None = None, qualquer_jogo: bool = False, escolhidos: list[str] | None = None) -> None:
+              max_lives: int | None = None, qualquer_jogo: bool = False, escolhidos: list[str] | None = None,
+              ranking: str = "mundo") -> None:
         if self.running:
             raise RuntimeError("o modo ao vivo já está ligado")
         from clipper.tools import kill_children_on_exit
 
         kill_children_on_exit()
         self.config = {"modo": modo, "links": links or [], "limiar": limiar, "max_lives": max_lives,
-                       "qualquer_jogo": qualquer_jogo, "escolhidos": escolhidos or []}
+                       "qualquer_jogo": qualquer_jogo, "escolhidos": escolhidos or [], "ranking": ranking}
         self.error = None
         self.session = None
         self.started_ms = int(time.time() * 1000)
@@ -160,16 +161,18 @@ class LiveController:
         self.log("Modo ao vivo desligado.")
 
     async def _from_ranking(self, lives: int) -> list[str]:
-        """Topo do ranking do Brasil → lista de streamers → quem gravar."""
+        """Topo do ranking (mundo ou Brasil) → lista de streamers → quem gravar."""
         try:
             data = await fetch_ranking()
         except Exception as e:  # noqa: BLE001 — sem ranking, segue com a escolha anterior
             self.log(f"AVISO não consegui ver os mais assistidos do Brasil agora: {e}")
             return list(self.config.get("escolhidos") or [])
-        nomes, novos = await asyncio.to_thread(register_from_ranking, data.get("brasil") or [], lives)
+        onde = "brasil" if self.config.get("ranking") == "brasil" else "mundo"
+        nomes, novos = await asyncio.to_thread(register_from_ranking, data.get(onde) or [], lives)
         if novos:
             self.log("Entraram na lista de streamers pelo ranking: " + ", ".join(novos))
-        self.log("Mais assistidos do Brasil agora: " + (", ".join(nomes) or "ninguém em GTA VI"))
+        self.log(f"Mais assistidos {'do Brasil' if onde == 'brasil' else 'do mundo'} agora: "
+                 + (", ".join(nomes) or "ninguém em GTA VI"))
         return nomes
 
     async def _ranking_loop(self, lives: int) -> None:
@@ -374,7 +377,12 @@ def register_from_ranking(streams: list[dict], n: int, path: Path | None = None)
             changed = True
         elif entry is None:
             cand = {"nome": nome_s[:60], plat: [ch], "permissao_clipar": "verificar",
-                    "nota": f"Entrou pela lista de mais assistidos do Brasil em {time.strftime('%d/%m/%Y')}."}
+                    "nota": f"Entrou pela lista de mais assistidos em {time.strftime('%d/%m/%Y')}."}
+            from clipper.discovery.watchlist import norm_idioma
+
+            lang = str(s.get("language") or "pt")[:2].lower()
+            if norm_idioma(lang) != "pt":
+                cand["idioma"] = norm_idioma(lang)   # live em outra língua → legenda traduzida
             try:
                 validate_streamer(cand)
             except ValueError:

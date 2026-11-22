@@ -82,3 +82,11 @@ def test_route_accepts_brasil_mode(tmp_path: Path, monkeypatch) -> None:  # noqa
     c = TestClient(app)
     assert c.post("/api/painel/ao-vivo/ligar", json={"modo": "brasil", "max_lives": 2}).status_code == 200
     assert chamado and chamado[0][0] == "brasil"
+
+
+def test_foreign_live_gets_translated_captions(tmp_path: Path) -> None:
+    p = _vigia(tmp_path)
+    s = {**_s("twitch", "9", "illojuan", "IlloJuan", 103529), "language": "es"}
+    nomes, novos = pn.register_from_ranking([s], 1, p)
+    assert nomes == ["IlloJuan"]
+    assert {e["nome"]: e for e in pn.read_vigia(p)}["IlloJuan"]["idioma"] == "es"

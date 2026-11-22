@@ -18,3 +18,6 @@ streams" no YouTube.
 4. **YouTube com duas ferramentas**: se o streamlink cair logo de cara, a próxima tentativa usa o yt-dlp (e vice-versa).
    O erro mostrado no cartão é o da última tentativa, não mais o da primeira para sempre.
 5. "Lista de streamers" virou "Minha lista" (o modo de antes, que continua igual).
+6. **Mundo ou só Brasil** (20h03): o operador quer os 3 mais assistidos de todos. Padrão: ranking do mundo, 3 lives.
+   Live em outra língua entra com `idioma` e sai com a legenda traduzida (a lista de idiomas passou de 3 para 14).
+7. **Excluir em Postar**: "Não vou postar: excluir" apaga a cópia aprovada, o texto e os arquivos do corte.

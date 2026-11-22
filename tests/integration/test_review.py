@@ -230,3 +230,20 @@ def test_free_space_purges_old_rejections(tmp_path: Path) -> None:
     assert r["apagados"] == 1
     assert not old.exists() and keep.exists()
     assert c.get("/api/painel/espaco").json()["descartados"] == 0
+
+
+def test_remove_from_post_queue_deletes_everything(tmp_path: Path) -> None:
+    """Spec 014/T1405: o operador desiste de postar um aprovado; some de Postar e libera o disco."""
+    mp4 = _make(tmp_path, "a")
+    c = TestClient(create_app(tmp_path))
+    r = c.post("/api/clips/2026-11-18/a/aprovar", json={"titulo": "Titulo"})
+    assert r.status_code == 200
+    video = Path(r.json()["arquivo"])
+    assert video.exists() and [x["id"] for x in c.get("/api/aprovados").json()] == ["2026-11-18/a"]
+    assert c.post("/api/clips/2026-11-18/b/remover").status_code == 404
+    r = c.post("/api/clips/2026-11-18/a/remover")
+    assert r.status_code == 200
+    assert not video.exists() and not video.with_name(video.stem + ".postar.txt").exists() and not mp4.exists()
+    assert c.get("/api/aprovados").json() == []
+    m = read_meta(mp4)
+    assert m["decisao"] == "descartado" and m["removido_de_postar"] is True
