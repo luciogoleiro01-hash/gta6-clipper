@@ -18,6 +18,22 @@ from clipper.signals.scorer import Candidate, Scorer
 
 BOTS = {"nightbot", "streamelements", "moobot", "fossabot", "streamlabs", "wizebot", "botrixoficial"}
 
+# Onda de cópia (sorteio "!sorteio", "allanstagkishow" repetido por centenas): não é reação ao jogo.
+# 19/11: o chat do allanstag teve 231 mensagens em 20 s de um único texto e isso cortava vídeo à toa.
+COPIA_JANELA_MS = 20_000
+COPIA_MIN_USUARIOS = 4
+
+
+def _norm_chat(text: str) -> str:
+    """Texto comparável: minúsculo, sem acento/pontuação e com repetições curtas ("kkkkk" = "kk")."""
+    import re
+    import unicodedata
+
+    t = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
+    t = re.sub(r"[^\w ]+", " ", t)
+    t = re.sub(r"(\w)\1{2,}", r"\1\1", t)
+    return " ".join(t.split())
+
 
 class StreamSignals:
     def __init__(self, key: str, platform: str, url: str, work_dir: Path, lexicon: Lexicon,
@@ -26,9 +42,13 @@ class StreamSignals:
         self.dir = work_dir
         self.lexicon = lexicon
         self.has_chat = platform in ("twitch", "youtube", "kick")
-        self.scorer = Scorer(threshold=threshold, warmup_s=warmup_s, has_chat=self.has_chat,
+        # sem chat vale a MESMA nota escolhida no painel (antes era 0,55 fixo: "Corta em 0.55" com 0.50 escolhido)
+        self.scorer = Scorer(threshold=threshold, audio_only_threshold=threshold, warmup_s=warmup_s,
+                             has_chat=self.has_chat,
                              delay_s=20.0 if platform == "youtube" else 8.0)
         self.chat_total = 0
+        self.chat_ignoradas = 0   # comandos e ondas de cópia (não contam na nota)
+        self._copias: dict[str, deque[tuple[int, str]]] = {}
         self.chat_log: deque[tuple[int, str, str]] = deque(maxlen=8000)  # ~10 min de chat movimentado
         self._chat_times: list[int] = []
         self._last_by_user: dict[str, tuple[str, int]] = {}
@@ -64,6 +84,22 @@ class StreamSignals:
             self._yt.stop()
 
     # ---------- entradas ----------
+    def _is_copy_wave(self, ts_ms: int, user: str, text: str, weight: float) -> bool:
+        """Mesmo texto (sem palavra de reação) mandado por vários usuários em 20 s = sorteio/copypasta."""
+        if weight > 0:
+            return False          # "KKKK", "CARACA" repetido por todo mundo é reação de verdade
+        key = _norm_chat(text)
+        if not key:
+            return False
+        q = self._copias.setdefault(key, deque())
+        while q and ts_ms - q[0][0] > COPIA_JANELA_MS:
+            q.popleft()
+        q.append((ts_ms, user))
+        if len(self._copias) > 2000:      # não cresce sem limite numa live longa
+            for k in [k for k, v in self._copias.items() if not v or ts_ms - v[-1][0] > COPIA_JANELA_MS]:
+                del self._copias[k]
+        return len({u for _, u in q}) >= COPIA_MIN_USUARIOS
+
     def on_chat(self, ts_ms: int, user: str, text: str) -> None:
         u = user.lower()
         if u in BOTS:
@@ -72,8 +108,14 @@ class StreamSignals:
         if prev and prev[0] == text and ts_ms - prev[1] < 5000:
             return  # mesma mensagem repetida pelo mesmo usuário (spam)
         self._last_by_user[u] = (text, ts_ms)
+        weight = self.lexicon.weight(text)
+        if text.lstrip().startswith("!") or self._is_copy_wave(ts_ms, u, text, weight):
+            with self._lock:
+                self.chat_ignoradas += 1
+                self.chat_log.append((ts_ms, user, text))   # aparece no vídeo, mas não vira nota
+            return
         with self._lock:
-            self.scorer.add_chat(ts_ms, self.lexicon.weight(text))
+            self.scorer.add_chat(ts_ms, weight)
             self.chat_total += 1
             self._chat_times.append(ts_ms)
             self.chat_log.append((ts_ms, user, text))
@@ -106,7 +148,7 @@ class StreamSignals:
             self.has_chat = False
             with self._lock:
                 self.scorer.has_chat = False
-                self.scorer.threshold = self.scorer.audio_only_threshold
+                self.scorer.threshold = self.scorer.audio_only_threshold  # = a nota escolhida no painel
         with self._lock:
             cand = self.scorer.tick(now_ms)
             z = dict(self.scorer.last_z)

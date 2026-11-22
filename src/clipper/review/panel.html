@@ -333,6 +333,11 @@ function logLista(n){
 }
 
 /* ---------- Ao vivo ---------- */
+async function mudarLimiar(v){
+  try{await post('/api/painel/ao-vivo/limiar',{limiar:v});
+    if(S.status&&S.status.config)S.status.config.limiar=v; S.limiar=v; toast(`Nota mínima ${v.toFixed(2)}: vale a partir de agora`)}
+  catch(e){toast(e.message||'Não consegui mudar a nota')}
+}
 function vAoVivo(){
   const st=S.status||{}, ses=st.sessao, lives=ses?ses.gravando:[];
   const ligado=st.ligado;
@@ -341,7 +346,10 @@ function vAoVivo(){
   const listaPre=(S.vigia||[]).filter(v=>v.permissao_clipar!=='nao');
   const controle=ligado?`<div class="controle" style="grid-template-columns:1fr auto">
       <div><b>${st.config.modo==='vigia'?'Vigiando a lista de streamers':'Gravando links'}</b>
-      <p class="dica">Nota mínima ${st.config.limiar}, até ${ses?ses.max_lives:'?'} lives ao mesmo tempo, ${ses?ses.clipes:0} cortes nesta sessão${ses&&ses.fila_vertical?`, ${ses.fila_vertical} na fila do vídeo`:''}.</p></div>
+      <p class="dica">Até ${ses?ses.max_lives:'?'} lives ao mesmo tempo, ${ses?ses.clipes:0} cortes nesta sessão${ses&&ses.fila_vertical?`, ${ses.fila_vertical} na fila do vídeo`:''}.</p>
+      <label class="rot" for="limiar-on" style="margin-top:10px">Nota mínima para cortar sozinho: <b id="limiar-on-v">${Number(st.config.limiar).toFixed(2)}</b> <span class="dica">(muda na hora)</span></label>
+      <input id="limiar-on" type="range" min="0.25" max="0.9" step="0.05" value="${st.config.limiar}" style="width:100%;max-width:420px;accent-color:var(--laranja)"
+        oninput="$('#limiar-on-v').textContent=parseFloat(this.value).toFixed(2)" onchange="mudarLimiar(parseFloat(this.value))"></div>
       <button class="btn btn-perigo" onclick="desligar()">Desligar</button></div>`
     :`<div class="controle">
       <div><label class="rot">O que gravar</label><div class="seg" role="group">

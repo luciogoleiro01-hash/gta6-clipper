@@ -298,6 +298,13 @@ class LiveSession:
         """Todos da lista que estão ao vivo agora (no jogo certo), para o operador escolher no painel."""
         return pick_targets(self.wl.entries, self._status, self.any_game) if self.wl else []
 
+    def set_threshold(self, value: float) -> None:
+        """Nota mínima nova, valendo na hora para todas as lives (com ou sem chat)."""
+        self.threshold = value
+        for sig in self.signals.values():
+            sig.scorer.audio_only_threshold = value
+            sig.scorer.threshold = value
+
     def set_chosen(self, names: list[str]) -> None:
         """Operador escolheu quem gravar. Para quem saiu da escolha e começa quem entrou (sem esperar a vigia)."""
         self.chosen = {n.strip() for n in names if n and n.strip()}

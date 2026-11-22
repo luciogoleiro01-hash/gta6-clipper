@@ -2,7 +2,7 @@
 # Cores em #RRGGBB. Apague uma linha para voltar ao padrão. Depois de mudar, refaça o vertical na revisão.
 
 # --- Legenda ---
-legenda: false                 # estilo KaBuM/Brazuka (18/11): sem legenda. true liga
+legenda: true                  # legenda das falas (22/11). Desligue por corte no editor (Ajustes > Legenda)
 legenda_fonte: auto            # auto = Pricedown (pasta fonts) se existir, senão Impact. Ou o nome de uma fonte.
 legenda_tamanho: 86
 legenda_cor: "#FFE600"         # amarelo dos cortes

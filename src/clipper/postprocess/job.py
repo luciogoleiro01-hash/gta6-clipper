@@ -123,10 +123,16 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
 
     kind = cur_meta.get("momento") or None
     nome = streamer_name(meta.get("streamer", ""))
-    ia_title = str(cur_meta.get("titulo") or "").strip() if cur_meta.get("fonte") not in (None, "regras") else ""
-    sug["titulos"] = list(dict.fromkeys(([ia_title] if ia_title else []) + viral.titles_for(kind, nome)))
+    por_ia = cur_meta.get("fonte") not in (None, "regras")
+    ia_title = str(cur_meta.get("titulo") or "").strip() if por_ia else ""
+    # Com título da IA, as alternativas são neutras: os títulos prontos de um tipo ("chorou de rir") só entram
+    # quando não há IA, e o tipo vem da fala (viral.classify), não do "KKKK" do chat (22/11).
+    alternativas = viral.titles_for(None if ia_title else kind, nome)
+    sug["titulos"] = list(dict.fromkeys(([ia_title] if ia_title else []) + alternativas))
+    pergunta = viral.question_from_post(str(cur_meta.get("post") or "")) if por_ia else ""
     textos = viral.post_texts(nome, PLATFORM_LABEL.get(meta.get("plataforma", ""), meta.get("plataforma", "")),
-                              meta.get("origem", ""), kind, sug["titulos"][0])
+                              meta.get("origem", ""), None if ia_title and not pergunta else kind,
+                              sug["titulos"][0], pergunta=pergunta)
     sug["descricao"] = textos["youtube"]
     sug["legenda_tiktok"] = textos["tiktok"]
     sug["hashtags"] = viral.hashtags(nome, "tiktok")
@@ -155,8 +161,9 @@ def make_covers(clip: Path, meta: dict, plano: dict) -> dict:
         lo, hi = (0.9 if info.get("aviso_spoiler") else 0.3), max(1.0, dur - 0.5)
         shot = thumbnail.pick_shot(vertical, lo, hi, samples=20)
         t = shot.t
-        z = info.get("zoom_reacao")
-        if z and z[0] - 0.2 <= t <= z[1] + 0.2:   # o zoom não tem título: pega um pouco antes
+        zs = info.get("zooms") or ([info["zoom_reacao"]] if info.get("zoom_reacao") else [])
+        z = next((z for z in zs if z[0] - 0.2 <= t <= z[1] + 0.2), None)
+        if z and info.get("zoom_modo", "tela_cheia") == "tela_cheia":   # o zoom não tem título: pega um pouco antes
             t = max(lo, z[0] - 0.8)
         out = vertical.with_suffix(".capa_vertical.jpg")
         r = subprocess.run([ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{t:.2f}",

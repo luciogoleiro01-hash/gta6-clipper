@@ -76,6 +76,10 @@ class LiveStart(BaseModel):
     escolhidos: list[str] = []      # nomes da lista de vigia; vazio = os mais assistidos
 
 
+class Threshold(BaseModel):
+    limiar: float
+
+
 class Choose(BaseModel):
     nomes: list[str] = []
 
@@ -332,6 +336,16 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
         except RuntimeError as e:
             raise HTTPException(409, str(e)) from e
         return {"ok": True}
+
+    @app.post("/api/painel/ao-vivo/limiar")
+    def live_threshold(body: Threshold) -> dict:
+        if not 0.1 <= body.limiar <= 0.95:
+            raise HTTPException(422, "a nota mínima vai de 0,10 a 0,95")
+        try:
+            controller.set_threshold(body.limiar)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+        return {"ok": True, "limiar": body.limiar}
 
     @app.post("/api/painel/ao-vivo/escolher")
     def live_choose(body: Choose) -> dict:
