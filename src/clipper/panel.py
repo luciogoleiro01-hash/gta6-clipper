@@ -168,10 +168,14 @@ class LiveController:
             self.log(f"AVISO não consegui ver os mais assistidos do Brasil agora: {e}")
             return list(self.config.get("escolhidos") or [])
         onde = "brasil" if self.config.get("ranking") == "brasil" else "mundo"
+        erros = data.get("erros") or {}
         if not data.get(onde):
-            erros = "; ".join(f"{k}: {v}" for k, v in (data.get("erros") or {}).items())
             self.log("AVISO o ranking veio vazio, então não sei quem são os mais assistidos"
-                     + (f" ({erros})" if erros else ""))
+                     + (f" ({'; '.join(f'{k}: {v}' for k, v in erros.items())})" if erros else ""))
+        else:
+            for plat, err in erros.items():   # 22/11 20h21: sem o YouTube, o Coringa (97 mil) ficou de fora calado
+                motivo = "acabou a cota diária da chave (volta às 5h)" if "quota" in str(err).lower() else err
+                self.log(f"AVISO {plat} ficou fora do ranking: {motivo}. Os mais assistidos podem estar incompletos.")
         nomes, novos = await asyncio.to_thread(register_from_ranking, data.get(onde) or [], lives)
         if novos:
             self.log("Entraram na lista de streamers pelo ranking: " + ", ".join(novos))
