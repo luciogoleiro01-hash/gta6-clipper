@@ -194,3 +194,39 @@ def test_edit_endpoint_timed_blocks_validation(tmp_path: Path, monkeypatch) -> N
             break
         time.sleep(0.02)
     assert called["edits"] == {"blocos": [[1.0, 2.0, "oi"]]}
+
+
+def test_reject_deletes_videos_but_keeps_the_note(tmp_path: Path) -> None:
+    """Spec 011/T1107: descartar libera o disco; só o .json fica (serve para calibrar o detector)."""
+    mp4 = _make(tmp_path, "a")
+    d = mp4.parent
+    extras = ["a.thumb.jpg", "a_vertical.mp4", "a_vertical.ass", "a_vertical.capa_vertical.jpg",
+              "a_vertical.titulo.png", "a_camera.mp4"]
+    for n in extras:
+        (d / n).write_bytes(b"x" * 1000)
+    vizinho = _make(tmp_path, "ab")          # outro corte com nome parecido não pode sumir
+    c = TestClient(create_app(tmp_path))
+    r = c.post("/api/clips/2026-11-18/a/descartar")
+    assert r.status_code == 200 and r.json()["liberado_mb"] >= 0
+    assert not mp4.exists() and not any((d / n).exists() for n in extras)
+    m = read_meta(mp4)
+    assert m["decisao"] == "descartado" and m["arquivos_apagados"] is True
+    assert vizinho.exists()
+    assert [x["id"] for x in c.get("/api/clips").json()] == ["2026-11-18/ab"]
+    assert c.post("/api/clips/2026-11-18/a/descartar").status_code == 404   # já foi
+
+
+def test_free_space_purges_old_rejections(tmp_path: Path) -> None:
+    old = _make(tmp_path, "velho")
+    m = read_meta(old)
+    m.update({"decisao": "descartado"})
+    write_meta(old, m)
+    (old.parent / "velho_vertical.mp4").write_bytes(b"x" * 300_000)
+    keep = _make(tmp_path, "novo")
+    c = TestClient(create_app(tmp_path))
+    st = c.get("/api/painel/espaco").json()
+    assert st["descartados"] == 1 and st["descartados_mb"] > 0
+    r = c.post("/api/painel/espaco/liberar").json()
+    assert r["apagados"] == 1
+    assert not old.exists() and keep.exists()
+    assert c.get("/api/painel/espaco").json()["descartados"] == 0

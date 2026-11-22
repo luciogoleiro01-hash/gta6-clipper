@@ -627,7 +627,9 @@ async function aprovar(id,versao){
     S.clips=S.clips.filter(x=>x.id!==id);render()}catch(e){toast(e.message)}
 }
 async function descartar(id){
-  try{await post(`/api/clips/${encodeURI(id)}/descartar`);toast('Descartado');S.clips=S.clips.filter(x=>x.id!==id);render()}catch(e){toast(e.message)}
+  if(!confirm('Descartar este corte? O vídeo é apagado do PC para liberar espaço (não dá para desfazer).')) return false;
+  try{const r=await post(`/api/clips/${encodeURI(id)}/descartar`);toast(`Descartado: ${String(r.liberado_mb).replace('.',',')} MB liberados`);
+    S.clips=S.clips.filter(x=>x.id!==id);render();return true}catch(e){toast(e.message);return false}
 }
 
 /* ---------- Editor ---------- */
@@ -647,7 +649,7 @@ function vEditor(){
       ${pronto?`<div class="acao"><label class="rot" for="titulo">Título do post</label>
         <select class="campo" id="sugestoes" onchange="$('#titulo').value=this.value;S.tituloPost[S.edit]=this.value">${tit.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
         <input class="campo" id="titulo" value="${esc(S.tituloPost[c.id]??tit[0]??'')}" maxlength="100" style="margin-top:6px" oninput="S.tituloPost[S.edit]=this.value">
-        <div class="botoes"><button class="btn btn-perigo" onclick="descartar('${esc(c.id)}');location.hash='clipes'">Descartar</button>
+        <div class="botoes"><button class="btn btn-perigo" onclick="descartar('${esc(c.id)}').then(ok=>{if(ok)location.hash='clipes'})">Descartar</button>
         <button class="btn btn-ok" onclick="aprovarEd('${esc(c.id)}')">Aprovar ${vs.length>1?'esta versão':''}</button></div></div>`:''}
     </div>
     <section class="painel-ed">
@@ -903,8 +905,12 @@ async function salvarMarca(){
 }
 
 /* ---------- Sistema ---------- */
+async function liberarEspaco(){
+  if(!confirm('Apagar os vídeos dos cortes que você já descartou? Não dá para desfazer.')) return;
+  try{const r=await post('/api/painel/espaco/liberar');toast(`${String(r.liberado_mb).replace('.',',')} MB liberados`);vSistema()}catch(e){toast(e.message)}
+}
 async function vSistema(){
-  try{S.sistema=await api('/api/painel/sistema')}catch(e){toast(e.message);return}
+  try{[S.sistema,S.espaco]=await Promise.all([api('/api/painel/sistema'),api('/api/painel/espaco')])}catch(e){toast(e.message);return}
   const s=S.sistema;
   const nomes={TWITCH_CLIENT_ID:'Twitch (ID)',TWITCH_CLIENT_SECRET:'Twitch (segredo)',KICK_CLIENT_ID:'Kick (ID)',KICK_CLIENT_SECRET:'Kick (segredo)',
     YOUTUBE_API_KEY:'YouTube',ANTHROPIC_API_KEY:'IA de curadoria (opcional)'};
@@ -921,6 +927,11 @@ async function vSistema(){
       if(ia.via==='ollama')return `<p class="ok-txt">Usando Ollama no PC (modelo ${esc(ia.ollama_modelo||'?')}). Lives em inglês saem com legenda em português.</p>`;
       return `<p class="ruim-txt">Nenhuma IA ativa: títulos por regras e lives em inglês ficam com legenda em inglês.</p>
         <p class="dica">Grátis: instale o Ollama (ollama.com/download), abra o Prompt de Comando e rode <b>ollama pull qwen2.5:7b</b>. Depois feche e abra o painel.</p>`})()}</section>
+    <section class="secao"><h2>Espaço no PC</h2>${(()=>{const e=S.espaco||{};
+      return `<p>Cortes ocupam <b>${String(e.clipes_gb??'–').replace('.',',')} GB</b>. Livre no disco: <b>${String(e.livre_gb??'–').replace('.',',')} GB</b>.</p>
+      <p class="dica">Ao descartar, o vídeo é apagado na hora. Só fica uma ficha pequena com a nota, que ajuda a calibrar o detector.</p>
+      ${e.descartados?`<p style="margin-top:10px">${e.descartados} ${e.descartados===1?'corte descartado antes ainda ocupa':'cortes descartados antes ainda ocupam'} <b>${String(e.descartados_mb).replace('.',',')} MB</b>.</p>
+        <button class="btn btn-pri btn-peq" style="margin-top:8px" onclick="liberarEspaco()">Liberar espaço</button>`:''}`})()}</section>
     <section class="secao"><h2>Qualidade de corte</h2><ul style="margin:0;padding-left:18px;line-height:1.8">${s.qualidade.map(q=>`<li>${esc(q)}</li>`).join('')}</ul></section>`;
 }
 

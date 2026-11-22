@@ -19,6 +19,9 @@ na página "Visual do canal", em campos soltos de cor e número, sem ver o resul
 4. **Receitas**: 4 prontas e as do operador, salvas em `config/receitas.yaml`. Um clique aplica tudo na marca.
 5. **Tela Criar**: de onde cortar, receitas, legendas, gancho, ajustes (spoiler, zoom, emojis, chat, limpeza de fala,
    seguir o rosto, capas), recorte (formato, duração, nota mínima, lives) e um resumo com "Ligar ao vivo".
+7. **Descartar libera o disco**: cada corte ocupa ~100 MB (original + vertical + capas). Ao descartar, os
+   arquivos são apagados e fica só o `.json` com as notas (serve para calibrar o detector). Em Sistema,
+   "Liberar espaço" faz o mesmo com os descartados de antes.
 6. **Tema escuro neutro**, como o OpusClip, mantendo o degradê da marca.
 
 ## Fora daqui (próximas)

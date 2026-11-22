@@ -23,6 +23,8 @@ from clipper.postprocess.job import (
     LAYOUTS,
     apply_caption_edits,
     apply_edits,
+    clip_files,
+    purge_clip,
     read_meta,
     variant_path,
     write_meta,
@@ -289,7 +291,42 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
             raise HTTPException(409, f"já {m['decisao']}")
         m.update({"decisao": "descartado", "decidido_ms": int(time.time() * 1000)})
         write_meta(mp4, m)
-        return {"ok": True}
+        freed = purge_clip(mp4)                 # spec 011/T1107: descartado não ocupa disco
+        m["arquivos_apagados"] = not mp4.exists()
+        write_meta(mp4, m)
+        return {"ok": True, "liberado_mb": round(freed / 1e6, 1)}
+
+    def rejected_with_files() -> list[Path]:
+        out = []
+        for meta_file in clips_dir.rglob("*.json"):
+            if meta_file.stem.endswith("_vertical") or meta_file.name.endswith(".tmp"):
+                continue
+            mp4 = meta_file.with_suffix(".mp4")
+            if read_meta(mp4).get("decisao") == "descartado" and clip_files(mp4):
+                out.append(mp4)
+        return out
+
+    @app.get("/api/painel/espaco")
+    def space() -> dict:
+        import shutil
+
+        old = rejected_with_files()
+        size = sum(p.stat().st_size for c in old for p in clip_files(c))
+        total = sum(p.stat().st_size for p in clips_dir.rglob("*") if p.is_file()) if clips_dir.exists() else 0
+        free = shutil.disk_usage(data_dir if data_dir.exists() else data_dir.parent).free
+        return {"descartados": len(old), "descartados_mb": round(size / 1e6, 1),
+                "clipes_gb": round(total / 1e9, 2), "livre_gb": round(free / 1e9, 1)}
+
+    @app.post("/api/painel/espaco/liberar")
+    def free_space() -> dict:
+        old = rejected_with_files()
+        freed = 0
+        for mp4 in old:
+            freed += purge_clip(mp4)
+            m = read_meta(mp4)
+            m["arquivos_apagados"] = not mp4.exists()
+            write_meta(mp4, m)
+        return {"apagados": len(old), "liberado_mb": round(freed / 1e6, 1)}
 
     # ---------- painel único (spec 003) ----------
     from clipper import panel as pn
