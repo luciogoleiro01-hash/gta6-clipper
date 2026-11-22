@@ -53,6 +53,8 @@ def test_live_start_validates_input(tmp_path: Path, cfg: Path) -> None:
     assert c.post("/api/painel/ao-vivo/ligar", json={"modo": "vigia", "limiar": 2}).status_code == 422
     assert c.post("/api/painel/ao-vivo/desligar").status_code == 409
     assert c.post("/api/painel/ao-vivo/cortar", json={"indice": 1}).status_code == 409
+    assert c.post("/api/painel/ao-vivo/limiar", json={"limiar": 0.6}).status_code == 409   # desligado
+    assert c.post("/api/painel/ao-vivo/limiar", json={"limiar": 3}).status_code == 422
 
 
 def test_vigia_roundtrip_and_validation(tmp_path: Path, cfg: Path) -> None:

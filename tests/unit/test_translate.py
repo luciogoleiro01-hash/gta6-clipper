@@ -154,3 +154,20 @@ def test_slow_ollama_still_detected(monkeypatch) -> None:  # type: ignore[no-unt
     monkeypatch.setattr(httpx, "get", get)
     monkeypatch.delenv("OLLAMA_MODELO", raising=False)
     assert curation._ollama_model() == "qwen2.5:7b" and calls[0] > 1.0
+
+
+def test_newest_downloaded_model_is_not_picked_by_accident(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import httpx
+
+    from clipper.postprocess import curation
+
+    class R:
+        def json(self) -> dict:
+            return {"models": [{"name": "qwen3:14b"}, {"name": "qwen2.5:7b"}]}   # o Ollama lista o mais novo 1º
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: R())
+    monkeypatch.delenv("OLLAMA_MODELO", raising=False)
+    assert curation._ollama_model() == "qwen2.5:7b"
+    monkeypatch.setenv("OLLAMA_MODELO", "qwen3:14b")
+    assert curation._ollama_model() == "qwen3:14b"
+    assert curation._pensa("qwen3:14b") and not curation._pensa("qwen2.5:7b")

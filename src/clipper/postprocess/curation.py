@@ -271,7 +271,7 @@ def local_hook(words: Sequence[WordLike], start: float, end: float, nome: str = 
         if score > best_score:
             best, best_score = txt, score
     if not best or best_score < 3:  # nenhuma frase forte: gancho genérico em vez de frase solta sem sentido
-        return f"{nome.upper()} NÃO ACREDITOU NISSO" if nome else "OLHA O QUE ACONTECEU NA LIVE"
+        return f"{nome.upper()} NO GTA 6" if nome else "MOMENTO DA LIVE NO GTA 6"
     t = re.sub(r"\s+", " ", best).strip(" .,…-").upper()
     if len(t) > 45:
         t = t[:42].rsplit(" ", 1)[0] + "…"
@@ -303,7 +303,10 @@ Regras:
 - inicio/fim: {min_dur:.0f} a {max_dur:.0f} s, o mais curto que conta a história inteira (20 a 35 s costuma ser o
   melhor); comece no máximo 2 s antes do que prende, nunca com "é...", "então...", "tipo"; termine logo depois da
   reação.
-- post: 1 pergunta que puxa comentário + 3 hashtags (#gta6, o nome do streamer e mais uma)."""
+- post: 1 pergunta que puxa comentário + 3 hashtags (#gta6, o nome do streamer e mais uma).
+- NUNCA invente: só diga que o streamer riu, chorou, gritou, se assustou ou "não acreditou" se a FALA mostrar
+  isso. O chat rindo ("KKKK") não quer dizer que o streamer riu. Sem emoção clara, descreva O QUE ACONTECE
+  (o assunto, a ação, a frase dita). Gancho, título e post falam do mesmo assunto da fala."""
 
 
 def _fala(words: Sequence[WordLike]) -> str:
@@ -338,6 +341,9 @@ def _ollama_url() -> str:
     return os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 
 
+MODELOS_PREFERIDOS = ("qwen2.5:7b",)   # troque só depois de comparar nos cortes reais (_claude/comparar_modelos.py)
+
+
 def _ollama_model() -> str | None:
     import httpx
 
@@ -354,7 +360,17 @@ def _ollama_model() -> str | None:
     names = [m.get("name", "") for m in tags]
     if want:
         return want if any(n.startswith(want) for n in names) else None
+    # Sem OLLAMA_MODELO: um da lista testada, nesta ordem (não o último baixado, que pode ser um teste — 22/11)
+    for pref in MODELOS_PREFERIDOS:
+        if pref in names:
+            return pref
     return names[0] if names else None
+
+
+def _pensa(model: str) -> bool:
+    """Modelos que "pensam" antes de responder (e aceitam desligar isso no Ollama)."""
+    m = model.lower()
+    return any(x in m for x in ("qwen3", "deepseek-r1", "magistral", "gpt-oss"))
 
 
 def ask_llm(prompt: str, kind: str, timeout: float = 25.0, max_tokens: int = 500) -> str | None:
@@ -374,9 +390,14 @@ def ask_llm(prompt: str, kind: str, timeout: float = 25.0, max_tokens: int = 500
             if not model:
                 return None
             # 1ª chamada carrega o modelo na placa (lento com o Whisper ocupando o PC); depois ele fica carregado
-            r = httpx.post(f"{_ollama_url()}/api/generate", timeout=max(timeout, 240.0),
-                           json={"model": model, "prompt": prompt, "stream": False, "format": "json",
-                                 "keep_alive": "30m", "options": {"temperature": 0.2}})
+            body = {"model": model, "prompt": prompt, "stream": False, "format": "json",
+                    "keep_alive": "30m", "options": {"temperature": 0.2}}
+            if _pensa(model):
+                body["think"] = False   # qwen3/deepseek-r1: sem "pensar em voz alta" (minutos a mais por corte)
+            r = httpx.post(f"{_ollama_url()}/api/generate", timeout=max(timeout, 240.0), json=body)
+            if r.status_code == 400 and "think" in body:   # Ollama antigo não conhece "think"
+                body.pop("think")
+                r = httpx.post(f"{_ollama_url()}/api/generate", timeout=max(timeout, 240.0), json=body)
             r.raise_for_status()
             return str(r.json().get("response", ""))
     except Exception:  # noqa: BLE001 — IA é opcional

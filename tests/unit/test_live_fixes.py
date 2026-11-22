@@ -57,7 +57,43 @@ def test_no_chat_switches_to_audio_threshold(tmp_path: Path) -> None:
     from clipper.signals.lexicon import Lexicon
     from clipper.signals.pipeline import StreamSignals
 
-    sig = StreamSignals("kick:x", "kick", "u", tmp_path, Lexicon.load([]))
+    sig = StreamSignals("kick:x", "kick", "u", tmp_path, Lexicon.load([]), threshold=0.5)
     assert sig.has_chat
     sig.tick(sig.started_ms + 200_000)
-    assert not sig.has_chat and sig.scorer.threshold == 0.55
+    assert not sig.has_chat and sig.scorer.threshold == 0.5   # a nota escolhida, não 0,55 fixo (22/11)
+
+
+def test_chat_commands_and_copy_waves_do_not_raise_the_score(tmp_path: Path) -> None:
+    """19/11: 231 mensagens "allanstagkishow" em 20 s (sorteio) cortavam vídeo sem nada acontecer."""
+    from clipper.signals.lexicon import Lexicon
+    from clipper.signals.pipeline import StreamSignals
+
+    lex = Lexicon.load([])
+    sig = StreamSignals("kick:x", "kick", "u", tmp_path, lex)
+    t0 = sig.started_ms
+    for i in range(50):
+        sig.on_chat(t0 + i * 100, f"user{i}", "allanstagkishow")
+        sig.on_chat(t0 + i * 100 + 50, f"bot{i}", "!sorteio")
+    assert sig.chat_ignoradas >= 96 and sum(sig.scorer._count.values()) <= 3   # só os 3 primeiros contaram
+    assert len(sig.chat_log) == 100                                           # mas aparecem no vídeo
+    reacao = "KKKKKKKK" if lex.weight("KKKKKKKK") > 0 else None
+    if reacao:   # reação repetida por todo mundo é momento de verdade: conta
+        antes = sum(sig.scorer._count.values())
+        for i in range(20):
+            sig.on_chat(t0 + 30_000 + i * 100, f"fan{i}", reacao)
+        assert sum(sig.scorer._count.values()) == antes + 20
+
+
+def test_threshold_changes_while_live(tmp_path: Path) -> None:
+    from clipper.live import LiveSession
+    from clipper.signals.lexicon import Lexicon
+    from clipper.signals.pipeline import StreamSignals
+
+    s = LiveSession.__new__(LiveSession)
+    s.threshold = 0.4
+    a = StreamSignals("kick:a", "kick", "u", tmp_path, Lexicon.load([]), threshold=0.4)
+    a.tick(a.started_ms + 200_000)     # ficou sem chat
+    b = StreamSignals("twitch:b", "twitch", "u", tmp_path, Lexicon.load([]), threshold=0.4)
+    s.signals = {"a": a, "b": b}
+    s.set_threshold(0.65)
+    assert a.scorer.threshold == b.scorer.threshold == 0.65 and s.threshold == 0.65

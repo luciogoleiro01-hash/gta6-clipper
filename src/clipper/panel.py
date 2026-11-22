@@ -169,6 +169,14 @@ class LiveController:
         self.config["escolhidos"] = list(names)
         loop.call_soon_threadsafe(s.set_chosen, list(names))
 
+    def set_threshold(self, value: float) -> None:
+        """Muda a nota mínima com o ao vivo ligado (vale na hora)."""
+        s, loop = self.session, self.loop
+        if not self.running or s is None or loop is None:
+            raise RuntimeError("o modo ao vivo está desligado")
+        self.config["limiar"] = value
+        loop.call_soon_threadsafe(s.set_threshold, value)
+
     def cut(self, indice: int) -> None:
         s, loop = self.session, self.loop
         if not self.running or s is None or loop is None:

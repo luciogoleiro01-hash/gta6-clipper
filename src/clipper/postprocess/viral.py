@@ -78,42 +78,61 @@ MOMENTS: dict[str, dict] = {
         "gancho": "O DINHEIRO NO GTA 6 É OUTRO NÍVEL", "emoji": "💸",
         "pergunta": "Qual a primeira coisa que você compraria? 💸"},
     "susto": {
-        "palavras": ("caraca", "caramba", "mds", "nossa", "socorro", "meu deus", "que isso", "uau", "omg", "nao",
-                     "não", "pqp", "mano"),
+        "palavras": ("caraca", "caramba", "mds", "socorro", "meu deus", "que isso", "uau", "omg", "pqp",
+                     "nao acredito", "não acredito"),
         "titulos": ["{N} NÃO ACREDITOU no que viu no GTA 6", "A reação do {N} no GTA 6 kkkk",
                     "{N} ficou CHOCADO com o GTA 6"],
         "gancho": "{N} NÃO ACREDITOU NO QUE VIU", "emoji": "😱",
         "pergunta": "Qual seria a sua reação? 😱"},
 }
-GENERIC = {"titulos": ["{N} jogando GTA 6 pela primeira vez", "O primeiro dia de {N} no GTA 6",
-                       "{N} no GTA 6 é outro nível"],
-           "gancho": "{N} NO GTA 6 É OUTRO NÍVEL", "emoji": "🔥", "pergunta": "O que você achou? 👀"}
+# Sem tipo reconhecido: títulos neutros, que não afirmam nada que talvez não tenha acontecido (22/11).
+GENERIC = {"titulos": ["{N} no GTA 6", "{N} jogando GTA 6", "Momento do {N} no GTA 6"],
+           "gancho": "{N} NO GTA 6", "emoji": "🎮", "pergunta": "O que você achou? 👀"}
+
+# Tipos que afirmam uma emoção do streamer: só valem se a FALA mostrar. O chat rindo ("KKKK" sempre aparece)
+# não quer dizer que o streamer riu — era isso que gerava "X chorou de rir" em quase todo corte (22/11).
+EMOCOES = {"risada", "susto"}
+CHAT_MIN_FRACAO = 0.25   # o chat só pesa num tipo se 1/4 das mensagens falarem disso
 
 
 def norm(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
 
 
+def _kinds_in(text: str) -> set[str]:
+    t = " " + norm(text) + " "
+    found = set()
+    for kind, m in MOMENTS.items():
+        for p in m["palavras"]:
+            pn = norm(p)
+            if (pn.startswith("kk") and re.search(r"k{3,}", t)) or f" {pn} " in t or (len(pn) >= 5 and pn in t):
+                found.add(kind)
+                break
+    return found
+
+
 def classify(texts: Iterable[str], chat: Iterable[str] = ()) -> tuple[str | None, dict[str, float]]:
-    """Tipo do momento pela fala (peso 1) e pelo chat (peso 0,5 por mensagem). None se nada bater."""
+    """Tipo do momento. A FALA decide; o chat só reforça um assunto quando boa parte dele fala disso.
+
+    - risada/susto (emoções do streamer) só pela fala;
+    - chat conta 1 ponto por tipo se ≥ 25% das mensagens citarem o assunto (não por mensagem: 200 "KKKK"
+      não valem mais que a fala);
+    - "susto" só ganha se não houver nada mais específico. None se nada bater.
+    """
     score: Counter[str] = Counter()
-
-    def scan(text: str, w: float) -> None:
-        t = " " + norm(text) + " "
-        for kind, m in MOMENTS.items():
-            for p in m["palavras"]:
-                pn = norm(p)
-                if (pn.startswith("kk") and re.search(r"k{3,}", t)) or f" {pn} " in t or (len(pn) >= 5 and pn in t):
-                    score[kind] += w
-                    break
-
     for t in texts:
-        scan(t, 1.0)
-    for c in chat:
-        scan(c, 0.5)
+        for k in _kinds_in(t):
+            score[k] += 1.0
+    msgs = [c for c in chat if str(c).strip()]
+    if msgs:
+        hits: Counter[str] = Counter()
+        for c in msgs:
+            hits.update(_kinds_in(c))
+        for k, n in hits.items():
+            if k not in EMOCOES and n / len(msgs) >= CHAT_MIN_FRACAO:
+                score[k] += 1.0
     if not score:
         return None, {}
-    # "susto" é muito comum ("mano", "nossa"): só ganha se não houver nada mais específico
     best = max(score, key=lambda k: (score[k] - (1.5 if k == "susto" else 0), score[k]))
     return best, dict(score)
 
@@ -145,12 +164,23 @@ def hashtags(nome: str, rede: str) -> list[str]:
     return [x for x in ("#gta6", t, "#gtavi", "#gta6brasil", "#cortes") if x]
 
 
-def post_texts(nome: str, platform_label: str, source_url: str, kind: str | None, title: str) -> dict:
-    """Descrição do YouTube e legenda do TikTok: frase que puxa comentário + crédito (Art. III) + hashtags."""
+def question_from_post(post: str) -> str:
+    """A pergunta que a IA escreveu para este corte (sem as hashtags), ou "" se não houver."""
+    t = re.sub(r"(?:\s*[#@][\w.]+)+\s*$", "", (post or "").strip()).strip()
+    return t if 6 <= len(t) <= 140 and "?" in t else ""
+
+
+def post_texts(nome: str, platform_label: str, source_url: str, kind: str | None, title: str,
+               pergunta: str = "") -> dict:
+    """Descrição do YouTube e legenda do TikTok: frase que puxa comentário + crédito (Art. III) + hashtags.
+
+    `pergunta`: a da IA para este corte; sem ela, a do tipo do momento (ou a neutra).
+    """
     m = MOMENTS.get(kind or "", GENERIC)
+    q = pergunta or m["pergunta"]
     credito = f"Créditos: {_name(nome)} ({platform_label}) — live completa: {source_url}"
-    yt = "\n".join([m["pergunta"], "", credito, "", " ".join(hashtags(nome, "youtube"))])
-    tk = "\n".join([title, m["pergunta"], credito, " ".join(hashtags(nome, "tiktok"))])
+    yt = "\n".join([q, "", credito, "", " ".join(hashtags(nome, "youtube"))])
+    tk = "\n".join([title, q, credito, " ".join(hashtags(nome, "tiktok"))])
     return {"youtube": yt, "tiktok": tk}
 
 

@@ -55,9 +55,9 @@ def test_score_rewards_reaction_and_penalizes_silence() -> None:
 def test_hook_is_strong_sentence_uppercase() -> None:
     hook = local_hook(_speech(), 9.7, 28.6, "Gaules")
     assert hook == hook.upper() and len(hook) <= 45 and ("CARACA" in hook or "POLÍCIA" in hook)
-    assert local_hook([], 0, 10, "Gaules") == "GAULES NÃO ACREDITOU NISSO"
+    assert local_hook([], 0, 10, "Gaules") == "GAULES NO GTA 6"   # sem frase forte: neutro (22/11)
     fraca = [W_(i * 0.3, i * 0.3 + 0.3, t) for i, t in enumerate(["graças", "a", "Deus", "vamos", "voltar"])]
-    assert local_hook(fraca, 0, 10, "Gaules") == "GAULES NÃO ACREDITOU NISSO"  # frase sem força não vira gancho
+    assert local_hook(fraca, 0, 10, "Gaules") == "GAULES NO GTA 6"  # frase sem força não vira gancho
 
 
 def test_parse_json_loose() -> None:

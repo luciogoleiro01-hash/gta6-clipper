@@ -114,6 +114,14 @@ def spoiler_png(out: Path, size: tuple[int, int] = (1080, 1920)) -> Path:
 
 def loudest_moment(src: Path, start: float, dur: float, ffmpeg: str = "ffmpeg") -> float | None:
     """Segundo (desde `start`) com o meio segundo mais alto do áudio, longe das pontas. None se não der."""
+    picos = loud_moments(src, start, dur, ffmpeg, max_n=1)
+    return picos[0] if picos else None
+
+
+def loud_moments(src: Path, start: float, dur: float, ffmpeg: str = "ffmpeg", max_n: int = 3,
+                 min_gap: float = 6.0) -> list[float]:
+    """Até `max_n` picos claros do áudio (segundos desde `start`), do mais alto ao mais baixo, separados por
+    `min_gap` s e longe das pontas. Para o jogo de câmera: corta para o rosto em cada reação (22/11)."""
     import numpy as np
 
     try:
@@ -125,13 +133,18 @@ def loudest_moment(src: Path, start: float, dur: float, ffmpeg: str = "ffmpeg") 
     pcm = np.frombuffer(r.stdout, dtype=np.int16).astype(np.float32)
     win = 4000
     if pcm.size < win * 6:
-        return None
+        return []
     n = pcm.size // win
     rms = np.sqrt((pcm[: n * win].reshape(n, win) ** 2).mean(axis=1))
     lo, hi = 4, max(5, n - 4)          # nada nos 2 s do começo nem do fim
     if hi <= lo:
-        return None
-    k = int(np.argmax(rms[lo:hi])) + lo
-    if rms[k] < 1.6 * float(np.median(rms) + 1):  # sem pico claro: sem zoom
-        return None
-    return k * 0.5
+        return []
+    claro = 1.6 * float(np.median(rms) + 1)   # sem pico claro: sem zoom
+    out: list[float] = []
+    for k in sorted(range(lo, hi), key=lambda i: -rms[i]):
+        if rms[k] < claro or len(out) >= max_n:
+            break
+        t = k * 0.5
+        if all(abs(t - o) >= min_gap for o in out):
+            out.append(t)
+    return out

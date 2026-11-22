@@ -350,3 +350,45 @@ def test_stack_caption_goes_below_fixed_title(tmp_path: Path, monkeypatch: pytes
     ys = [int(y) for y in re.findall(r"\\pos\(\d+,(\d+)\)", ass)]
     caption_top = min(ys) - int(Style().legenda_tamanho * 2.4)   # legenda ancorada embaixo
     assert ys and caption_top >= title_bottom
+
+
+@pytest.mark.parametrize("cam_h,modo", [(248, "aproximar"), (360, "tela_cheia")])
+def test_reaction_zoom_for_small_and_big_cams(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                              cam_h: int, modo: str) -> None:
+    """22/11: só a câmera ≥ 300 px tinha zoom (só o Alanzoka). Agora câmera pequena aproxima na faixa de cima
+    e o corte tem até 3 zooms, um em cada pico."""
+    from clipper.postprocess import headline, vertical
+    from clipper.postprocess.style import Style
+    from clipper.postprocess.vertical import Box, RenderPlan, render_plan
+
+    area = Box(0, 100, int(cam_h * 16 / 9) // 2 * 2, cam_h)
+    monkeypatch.setattr(vertical, "choose_layout_full",
+                        lambda src: ("stack", vertical.fit_aspect(area, area.w / 2, 100 + cam_h / 2, 1080 / 830), area))
+    monkeypatch.setattr(vertical, "detect_face", lambda *a, **k: None)
+    monkeypatch.setattr(headline, "loud_moments", lambda *a, **k: [3.0, 7.0, 10.0])
+    src = _clip(tmp_path / "z.mp4", 12)
+    info = render_plan(src, tmp_path / "z_vertical.mp4", RenderPlan(
+        credit="@Fulano · Kick", hook="CORINGA NO GTA 6", layout="stack",
+        style=Style(gancho_estilo="fixo", aviso_spoiler=False, zoom_reacao=True)))
+    assert info["zoom_modo"] == modo and len(info["zooms"]) == 3
+    assert (tmp_path / "z_vertical.mp4").exists()
+
+
+def test_facecam_frame_found_for_small_face(tmp_path: Path) -> None:
+    """Streamer longe da câmera (rosto 47 px numa câmera de 480 px, coringa 19/11): acha a moldura inteira."""
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+
+    from clipper.postprocess.vertical import Box, find_overlay
+
+    p = tmp_path / "f.mp4"
+    vw = cv2.VideoWriter(str(p), cv2.VideoWriter_fourcc(*"mp4v"), 5, (1920, 1080))
+    rng = np.random.default_rng(1)
+    for _ in range(15):
+        f = (rng.random((1080, 1920, 3)) * 60).astype(np.uint8)        # jogo mudando a cada quadro
+        cv2.rectangle(f, (0, 405), (480, 675), (230, 230, 230), 3)     # moldura parada da câmera
+        cv2.rectangle(f, (286, 512), (333, 570), (180, 150, 140), -1)  # "rosto"
+        vw.write(f)
+    vw.release()
+    box = find_overlay(p, Box(286, 512, 47, 58), 1920, 1080)
+    assert box is not None and box.w >= 440 and box.h >= 240 and box.x <= 10 and 400 <= box.y <= 415

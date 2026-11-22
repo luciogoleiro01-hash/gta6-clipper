@@ -127,29 +127,41 @@ def find_overlay(src: Path, face: Box, fw: int, fh: int, samples: int = 12) -> B
         return None
     acc /= k
     fx, fy, w, h = face.x, face.y, face.w, face.h
+    # Rosto pequeno (streamer longe da câmera, ex.: coringa 47 px numa câmera de 480 px): a moldura fica a até
+    # ~10 rostos de distância. O alcance da busca cresce quando o rosto é pequeno na tela (22/11).
+    reach = 4 if w >= fw * 0.06 else 10
     xs0, xs1 = max(0, fx - w), min(fw, fx + 2 * w)
 
-    def best_row(lo: int, hi: int) -> int | None:
+    def best_row(lo: int, hi: int, near: int) -> int | None:
         rows = [(float(acc[y, xs0:xs1].mean()), y) for y in range(max(0, lo), min(fh, hi))]
         good = [r for r in rows if r[0] >= 0.35]
-        return max(good)[1] if good else None
+        if not good:
+            return None
+        top_v = max(good)[0]
+        # várias bordas fortes (HUD do jogo, contador em cima da câmera): fica com a mais perto do rosto
+        strong = [r for r in good if r[0] >= 0.8 * top_v]
+        return min(strong, key=lambda r: abs(r[1] - near))[1]
 
-    top = best_row(fy - 3 * h, fy)
-    bottom = best_row(fy + h // 2, fy + 4 * h)  # o queixo às vezes passa da moldura
+    top = best_row(fy - reach * h // 2 - h, fy, fy)
+    bottom = best_row(fy + h // 2, fy + (reach // 2 + 2) * h, fy + h)  # o queixo às vezes passa da moldura
     top = 0 if top is None and fy < 3 * h else top
     bottom = fh if bottom is None and fh - (fy + h) < 3 * h else bottom
     if top is None or bottom is None or bottom - top < 1.3 * h:
         return None
 
-    def best_col(lo: int, hi: int) -> int | None:
+    def best_col(lo: int, hi: int, near: int) -> int | None:
         cols = [(float(acc[top + 3:bottom - 3, x].mean()), x) for x in range(max(0, lo), min(fw, hi))]
         good = [c for c in cols if c[0] >= 0.3]
-        return max(good)[1] if good else None
+        if not good:
+            return None
+        top_v = max(good)[0]
+        strong = [c for c in good if c[0] >= 0.8 * top_v]
+        return min(strong, key=lambda c: abs(c[1] - near))[1]
 
-    left = best_col(fx - 4 * w, fx)
-    right = best_col(fx + w, fx + 5 * w)
-    left = 0 if left is None and fx < 3 * w else left
-    right = fw if right is None and fw - (fx + w) < 3 * w else right
+    left = best_col(fx - reach * w, fx, fx)
+    right = best_col(fx + w, fx + (reach + 1) * w, fx + w)
+    left = 0 if left is None and fx < reach * w else left
+    right = fw if right is None and fw - (fx + w) < reach * w else right
     if left is None or right is None or right - left < 1.8 * w:
         return None
     pad = 3  # tira a própria linha da moldura
@@ -388,6 +400,9 @@ def watermark_y(layout: str) -> int:
 
 
 ZOOM_MIN_CAM_H = 300    # câmera menor que isso fica borrada no zoom de tela cheia
+ZOOM_PUNCH_MIN_H = 160  # câmera pequena (coringa/allanstag ~250 px): zoom dentro da faixa de cima
+ZOOM_PUNCH = 1.6        # quanto aproxima no punch-in
+ZOOM_MAX = 3            # cortes para o rosto por vídeo
 CAM_TRIM_BOTTOM = 0.14  # fração de baixo da câmera que fica de fora
 
 
@@ -674,29 +689,47 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
         pre += f",select='{cleanup.select_expr(segs)}',setpts=N/{plan.fps}/TB"
     layout_graph = _graph_layout(layout, cam, src_w, src_h, area, pre=pre + ",", cam_cmd=cam_cmd)
 
-    # zoom no rosto no pico da reação (o crédito continua por cima: vem depois no grafo, Art. III)
+    # Jogo de câmera: nos picos da reação corta para o rosto (o crédito continua por cima: vem depois, Art. III).
+    # Câmera grande: rosto em tela cheia. Câmera pequena: "punch-in" de 1,6× na faixa de cima, que continua
+    # nítido (antes só a câmera ≥ 300 px tinha zoom, e só a do Alanzoka chegava lá — 22/11).
     zoom = None
-    if style.zoom_reacao and layout == "stack" and area is not None and area.h >= ZOOM_MIN_CAM_H and final_dur >= 8:
-        from clipper.postprocess.headline import loudest_moment
+    zooms: list[tuple[float, float]] = []
+    zoom_modo = None
+    if (style.zoom_reacao and layout == "stack" and area is not None and cam is not None
+            and area.h >= ZOOM_PUNCH_MIN_H and final_dur >= 8 and layout_graph.endswith("[v0]")):
+        from clipper.postprocess.headline import loud_moments
 
-        peak = loudest_moment(src, start, dur, ffmpeg_path())
-        tp = remap(peak) if peak is not None else None
-        if tp is not None and 1.5 <= tp <= final_dur - 1.5:
-            zh = area.h // 2 * 2
-            zw = int(zh * 9 / 16) // 2 * 2
-            if zw > area.w:
-                zw = area.w // 2 * 2
-                zh = int(zw * 16 / 9) // 2 * 2
-            fx = (cam.x + cam.w / 2) if cam is not None else area.x + area.w / 2
-            zx = int(min(max(area.x, fx - zw / 2), area.x + area.w - zw))
-            zoom = (round(max(0.0, tp - 0.25), 2), round(min(final_dur, tp + 1.25), 2))
-            if layout_graph.endswith("[v0]"):
-                layout_graph = (layout_graph[:-4] + "[v0a]"
-                                + f";[0:v]{pre},crop={zw}:{zh}:{zx}:{area.y},"
-                                  f"scale={W}:{H}:flags=lanczos{cam_sharpen(zh, H)},setsar=1[zm]"
-                                + f";[v0a][zm]overlay=0:0:enable='between(t,{zoom[0]},{zoom[1]})'[v0]")
+        for peak in loud_moments(src, start, dur, ffmpeg_path(), max_n=ZOOM_MAX):
+            tp = remap(peak)
+            if tp is not None and 1.5 <= tp <= final_dur - 1.5:
+                zooms.append((round(max(0.0, tp - 0.25), 2), round(min(final_dur, tp + 1.25), 2)))
+        zooms.sort()
+        if zooms:
+            on = "+".join(f"between(t,{a},{b})" for a, b in zooms)
+            fx, fy = cam.x + cam.w / 2, cam.y + cam.h / 2
+            if area.h >= ZOOM_MIN_CAM_H:
+                zoom_modo = "tela_cheia"
+                zh = area.h // 2 * 2
+                zw = int(zh * 9 / 16) // 2 * 2
+                if zw > area.w:
+                    zw = area.w // 2 * 2
+                    zh = int(zw * 16 / 9) // 2 * 2
+                zx = int(min(max(area.x, fx - zw / 2), area.x + area.w - zw))
+                zy, ow, oh = area.y, W, H
             else:
-                zoom = None
+                zoom_modo = "aproximar"
+                th = top_height(cam)
+                zh = int(min(cam.h, area.h) / ZOOM_PUNCH) // 2 * 2
+                zw = min(int(zh * W / th), area.w) // 2 * 2
+                zh = int(zw * th / W) // 2 * 2
+                zx = int(min(max(area.x, fx - zw / 2), area.x + area.w - zw))
+                zy = int(min(max(area.y, fy - zh / 2), area.y + area.h - zh))
+                ow, oh = W, th
+            layout_graph = (layout_graph[:-4] + "[v0a]"
+                            + f";[0:v]{pre},crop={zw}:{zh}:{zx}:{zy},"
+                              f"scale={ow}:{oh}:flags=lanczos{cam_sharpen(zh, oh)},setsar=1[zm]"
+                            + f";[v0a][zm]overlay=0:0:enable='{on}'[v0]")
+            zoom = zooms[0]
     graph = (layout_graph
              + _graph_text(credit_file.name, find_font(), mark_name, watermark_y(layout))
              + _graph_subs(ass_name, fontsdir))
@@ -723,7 +756,9 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
     if headline_on and headline_file is not None:
         png, ph = headline_file, headline_h
         hy = {"stack": TOP_H - ph // 2, "blur": VIDEO_Y - ph - 30}.get(layout, 300)
-        en = f"not(between(t,{zoom[0]},{zoom[1]}))" if zoom else "1"
+        # rosto em tela cheia cobre a tela: o título sai nesses instantes; no punch-in (só a faixa de cima) fica
+        en = (f"not({'+'.join(f'between(t,{a},{b})' for a, b in zooms)})"
+              if zooms and zoom_modo == "tela_cheia" else "1")
         add_png(png, "0", str(hy), en)
     if style.aviso_spoiler and final_dur > 4:
         from clipper.postprocess.headline import spoiler_png
@@ -753,6 +788,7 @@ def render_plan(src: Path, out: Path, plan: RenderPlan) -> dict:
             "acompanhou_rosto": tracked, "emojis": [c.code for c in cues], "pausas_cortadas": len(segs) - 1,
             "legenda": bool(captions_on and words), "chat_mensagens": len(chat_msgs),
             "titulo_fixo": headline_on, "zoom_reacao": list(zoom) if zoom else None,
+            "zooms": [list(z) for z in zooms], "zoom_modo": zoom_modo,
             "aviso_spoiler": bool(style.aviso_spoiler and final_dur > 4),
             "fonte_legenda": font_desc, "avisos_marca": list(style.avisos)}
 
