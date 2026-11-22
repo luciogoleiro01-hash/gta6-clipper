@@ -2,7 +2,7 @@
 rem Abre o aplicativo GTA6 Clipper (janela propria, sem janela preta). Pode usar o atalho "GTA6 Clipper" no lugar.
 cd /d "%~dp0"
 if not exist ".venv\Scripts\pythonw.exe" goto SEM_VENV
-start "" ".venv\Scripts\pythonw.exe" -m clipper.cli app
+start "" ".venv\Scripts\pythonw.exe" -m clipper.launch
 exit /b 0
 
 :SEM_VENV

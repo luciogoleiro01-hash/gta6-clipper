@@ -140,3 +140,34 @@ def main(porta: int = PORTA, data_dir: str = "data") -> None:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + traceback.format_exc() + "\n")
         show_error("O GTA6 Clipper não conseguiu abrir.\n\nO erro ficou anotado em data\\logs\\aplicativo.log. "
                    "Mande esse arquivo para quem cuida do programa.")
+
+
+def shortcut_script(target: Path, root: Path, places: list[str]) -> str:
+    """PowerShell que cria o atalho pelo próprio Windows (o .lnk sai certo, com o ícone)."""
+    q = lambda p: str(p).replace("'", "''")  # noqa: E731
+    linhas = ["$s = New-Object -ComObject WScript.Shell"]
+    for place in places:
+        linhas.append(
+            f"$l = $s.CreateShortcut((Join-Path {place} 'GTA6 Clipper.lnk')); "
+            f"$l.TargetPath = '{q(target)}'; $l.Arguments = '-m clipper.launch'; "
+            f"$l.WorkingDirectory = '{q(root)}'; $l.IconLocation = '{q(root / 'assets' / 'app.ico')},0'; "
+            "$l.Description = 'GTA6 Clipper'; $l.Save()")
+    return "; ".join(linhas)
+
+
+def make_shortcuts(force: bool = False) -> bool:
+    """Na primeira vez que abre, cria o atalho na área de trabalho e na pasta do programa. True se criou."""
+    if os.name != "nt":
+        return False
+    root = Path(__file__).resolve().parents[2]
+    marca = root / "data" / "janela" / ".atalho-v1"
+    if marca.exists() and not force:
+        return False
+    target = Path(sys.prefix) / "Scripts" / "pythonw.exe"
+    script = shortcut_script(target, root, ["([Environment]::GetFolderPath('Desktop'))", f"'{root}'"])
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],  # noqa: S607
+                       capture_output=True, text=True, timeout=60, creationflags=0x08000000)
+    if r.returncode == 0:
+        marca.parent.mkdir(parents=True, exist_ok=True)
+        marca.write_text("ok", encoding="utf-8")
+    return r.returncode == 0

@@ -93,3 +93,23 @@ def test_startup_failure_is_logged_and_shown(monkeypatch, tmp_path: Path) -> Non
     desktop.main(data_dir=str(tmp_path))
     assert shown and "aplicativo.log" in shown[0]
     assert "porta ocupada" in (tmp_path / "logs" / "aplicativo.log").read_text(encoding="utf-8")
+
+
+def test_shortcut_script_points_to_the_launcher(tmp_path: Path) -> None:
+    root = Path("D:/Downloads/gta6-clipper-main")
+    sc = desktop.shortcut_script(root / ".venv/Scripts/pythonw.exe", root,
+                                 ["([Environment]::GetFolderPath('Desktop'))", f"'{root}'"])
+    assert sc.count("CreateShortcut") == 2 and "GetFolderPath('Desktop')" in sc
+    assert "-m clipper.launch" in sc and "pythonw.exe" in sc and "app.ico" in sc
+
+
+def test_launcher_logs_import_errors(monkeypatch, tmp_path: Path) -> None:  # noqa: ANN001
+    from clipper import launch
+
+    monkeypatch.chdir(tmp_path)                 # start() muda de pasta: volta no fim do teste
+    monkeypatch.setattr(launch, "ROOT", tmp_path)
+    warned: list[str] = []
+    monkeypatch.setattr(launch, "_log_and_warn", lambda m: warned.append(m) or tmp_path)
+    monkeypatch.setitem(__import__("sys").modules, "clipper.desktop", None)   # simula biblioteca quebrada
+    launch.start()
+    assert warned and ("ImportError" in warned[0] or "ModuleNotFoundError" in warned[0])
