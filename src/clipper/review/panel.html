@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GTA6 Clipper</title>
+<link rel="icon" href="/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <style>
@@ -963,7 +964,8 @@ async function vSistema(){
   const s=S.sistema;
   const nomes={TWITCH_CLIENT_ID:'Twitch (ID)',TWITCH_CLIENT_SECRET:'Twitch (segredo)',KICK_CLIENT_ID:'Kick (ID)',KICK_CLIENT_SECRET:'Kick (segredo)',
     YOUTUBE_API_KEY:'YouTube',ANTHROPIC_API_KEY:'IA de curadoria (opcional)'};
-  $('#view').innerHTML=`<div class="cab"><div><h1>Sistema</h1><p class="sub">O que o clipador encontrou neste computador.</p></div></div>
+  $('#view').innerHTML=`<div class="cab"><div><h1>Sistema</h1><p class="sub">O que o clipador encontrou neste computador.</p></div>
+      <div class="acoes"><button class="btn btn-perigo" onclick="fecharPrograma()">Fechar o programa</button></div></div>
     <div class="dois"><section class="secao"><h2>Chaves no .env</h2><table><tbody>${Object.entries(s.chaves).map(([k,ok])=>`<tr><td>${nomes[k]||k}</td>
       <td class="${ok?'ok-txt':(k==='ANTHROPIC_API_KEY'?'':'ruim-txt')}">${ok?'configurada':'não configurada'}</td></tr>`).join('')}</tbody></table>
       <p class="dica">As chaves ficam só no arquivo .env do seu computador; o painel não mostra os valores.</p></section>
@@ -999,6 +1001,17 @@ async function ciclo(){
     else render();
   }
   ultimoSig=sig;
+}
+/* aplicativo de PC: sinal de vida da janela e aviso ao fechar com o ao vivo gravando */
+const ping=()=>fetch('/api/painel/ping',{method:'POST'}).catch(()=>{});
+ping(); setInterval(ping,5000);
+window.addEventListener('beforeunload',e=>{if(S.status&&S.status.ligado){e.preventDefault();e.returnValue=''}});
+async function fecharPrograma(){
+  const ligado=S.status&&S.status.ligado;
+  if(!confirm(ligado?'O ao vivo está gravando. Fechar o programa para as gravações (os cortes já feitos ficam salvos). Fechar?':'Fechar o GTA6 Clipper?')) return;
+  try{await post('/api/painel/sair');document.body.innerHTML='<div style="display:grid;place-items:center;height:100vh;grid-column:1/-1;color:#A3A3AE">GTA6 Clipper fechado. Pode fechar esta janela.</div>';
+    setTimeout(()=>window.close(),800)}
+  catch(e){toast(e.message)}
 }
 (async()=>{await ciclo();render();setInterval(ciclo,3000);
   try{S.ranking=await api('/api/painel/ranking');if(pagina()==='inicio')render()}catch(e){}})();

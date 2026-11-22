@@ -558,6 +558,17 @@ def painel(
     uvicorn.run(create_app(Path(data_dir), panel=True), host="127.0.0.1", port=porta, log_level="warning")
 
 
+@app.command("app")
+def app_pc(
+    porta: int = typer.Option(8787, "--porta"),
+    data_dir: str = typer.Option("data", "--dados"),
+) -> None:
+    """Aplicativo de PC: o painel numa janela própria, sem janela preta. Fechar a janela desliga tudo."""
+    from clipper.desktop import main
+
+    main(porta=porta, data_dir=data_dir)
+
+
 @app.command()
 def status() -> None:
     """Resumo do estado."""
