@@ -79,9 +79,18 @@ def open_window(browser: Path | None, url: str, profile: Path) -> subprocess.Pop
     return subprocess.Popen(window_cmd(browser, url, profile))  # noqa: S603 — caminho do Edge/Chrome do Windows
 
 
+def load_settings(root: Path) -> None:
+    """Chaves da Twitch, Kick e YouTube do `.env` (o `.bat` antigo passava pelo cli, que já carregava; 22/11 20h15
+    o aplicativo abria sem elas e o ranking voltava vazio)."""
+    from clipper.env import load_dotenv
+
+    load_dotenv(root / ".env")
+
+
 def run(porta: int = PORTA, data_dir: str = "data") -> None:
     import uvicorn
 
+    load_settings(Path(__file__).resolve().parents[2])
     data = Path(data_dir).resolve()
     prepare_env(data / "logs" / "aplicativo.log")
     url = f"http://127.0.0.1:{porta}"

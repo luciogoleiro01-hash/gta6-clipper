@@ -337,7 +337,8 @@ async function carregarStatus(){
   try{S.status=await api('/api/painel/status')}catch(e){return}
   const st=S.status, n=st.sessao?st.sessao.gravando.length:0;
   $('#pilula').classList.toggle('ligado',st.ligado);
-  $('#pilula-txt').textContent=st.ligado?(n?`Ao vivo, gravando ${n} ${n===1?'live':'lives'}`:'Ao vivo, procurando lives'):'Ao vivo desligado';
+  const quem=n?st.sessao.gravando.map(l=>l.label.replace(/ \(.*\)$/,'')).join(', '):'';
+  $('#pilula-txt').textContent=st.ligado?(n?`Ao vivo, gravando: ${quem}`:'Ao vivo, procurando lives'):'Ao vivo desligado';
   const c=st.clipes||{};
   const cont=$('#cont-clipes'); cont.hidden=!c.prontos; cont.textContent=c.prontos||'';
   const cp=$('#cont-postar'); cp.hidden=!c.para_postar; cp.textContent=c.para_postar||'';

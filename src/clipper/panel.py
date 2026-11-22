@@ -168,10 +168,14 @@ class LiveController:
             self.log(f"AVISO não consegui ver os mais assistidos do Brasil agora: {e}")
             return list(self.config.get("escolhidos") or [])
         onde = "brasil" if self.config.get("ranking") == "brasil" else "mundo"
+        if not data.get(onde):
+            erros = "; ".join(f"{k}: {v}" for k, v in (data.get("erros") or {}).items())
+            self.log("AVISO o ranking veio vazio, então não sei quem são os mais assistidos"
+                     + (f" ({erros})" if erros else ""))
         nomes, novos = await asyncio.to_thread(register_from_ranking, data.get(onde) or [], lives)
         if novos:
             self.log("Entraram na lista de streamers pelo ranking: " + ", ".join(novos))
-        self.log(f"Mais assistidos {'do Brasil' if onde == 'brasil' else 'do mundo'} agora: "
+        self.log(f"Vou gravar os mais assistidos {'do Brasil' if onde == 'brasil' else 'do mundo'}: "
                  + (", ".join(nomes) or "ninguém em GTA VI"))
         return nomes
 

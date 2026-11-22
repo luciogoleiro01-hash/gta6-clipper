@@ -113,3 +113,11 @@ def test_launcher_logs_import_errors(monkeypatch, tmp_path: Path) -> None:  # no
     monkeypatch.setitem(__import__("sys").modules, "clipper.desktop", None)   # simula biblioteca quebrada
     launch.start()
     assert warned and ("ImportError" in warned[0] or "ModuleNotFoundError" in warned[0])
+
+
+def test_app_reads_the_keys_from_dotenv(monkeypatch, tmp_path: Path) -> None:  # noqa: ANN001
+    monkeypatch.delenv("TWITCH_CLIENT_ID", raising=False)
+    (tmp_path / ".env").write_text("TWITCH_CLIENT_ID=abc\n", encoding="utf-8")
+    desktop.load_settings(tmp_path)
+    assert desktop.os.environ["TWITCH_CLIENT_ID"] == "abc"
+    monkeypatch.delenv("TWITCH_CLIENT_ID")
