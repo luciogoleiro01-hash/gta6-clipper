@@ -764,6 +764,12 @@ setInterval(()=>{const v=$('#video'),box=$('#linhas');if(!v||!box||v.dataset.ori
 
 /* ---------- Postar (assistido, grátis) ---------- */
 const LIM={titulo:100,descricao:5000,legenda:2200};
+function seloNuvem(c){
+  const n=c.nuvem; if(!n) return '';
+  if(n.estado==='enviado') return ` · <span class="ok-txt">no MEGA ✓</span> <span class="dica">(pasta ${esc((n.arquivos&&n.arquivos[0]||'').split('/').slice(0,2).join('/'))})</span>`;
+  return ` · <span class="ruim-txt">não subiu para o MEGA: ${esc(n.erro||'erro')}</span> <button class="link" style="margin:0" onclick="reenviar('${esc(c.id)}')">Enviar de novo</button>`;
+}
+async function reenviar(id){try{await post(`/api/clips/${encodeURI(id)}/nuvem`);toast('Enviando para o MEGA…')}catch(e){toast(e.message)}}
 async function vPostar(){
   let lista;
   try{lista=await api('/api/aprovados')}catch(e){toast(e.message);return}
@@ -794,7 +800,7 @@ async function vPostar(){
     ${lista.length?lista.map(c=>`<article class="post">
       <div class="vid"><video src="/media/${encodeURI(c.id)}?tipo=principal" controls preload="none" poster="/thumb/${encodeURI(c.id)}"></video></div>
       ${rede(c,'youtube')}${rede(c,'tiktok')}
-      <p class="dica" style="grid-column:1/-1;margin:-6px 0 0">${esc(c.streamer)}${c.decidido_ms?`, aprovado às ${horaC(c.decidido_ms)}`:''}${c.arquivo_existe?'':' · o arquivo aprovado não foi encontrado em data/aprovados'}</p>
+      <p class="dica" style="grid-column:1/-1;margin:-6px 0 0">${esc(c.streamer)}${c.decidido_ms?`, aprovado às ${horaC(c.decidido_ms)}`:''}${c.arquivo_existe?'':' · o arquivo aprovado não foi encontrado em data/aprovados'}${seloNuvem(c)}</p>
     </article>`).join(''):'<div class="vazio">Nenhum corte aprovado ainda. Aprove um em <a href="#clipes">Clipes</a> e ele aparece aqui.</div>'}`;
 }
 function contar(el){const n=el.value.length,lim=+el.dataset.lim,d=el.nextElementSibling;d.textContent=`${n}/${lim}`;d.classList.toggle('ruim',n>lim)}
@@ -905,12 +911,55 @@ async function salvarMarca(){
 }
 
 /* ---------- Sistema ---------- */
+function blocoNuvem(){
+  const n=S.nuvem||{estado:'desconectado'};
+  const cab='<h2>Nuvem (MEGA)</h2><p class="dica" style="margin:-6px 0 12px">Os cortes aprovados sobem para a pasta <b>GTA6 Clipper</b> do seu MEGA. Você baixa de qualquer lugar pelo site ou app do MEGA.</p>';
+  if(n.estado==='instalando'||n.estado==='conectando') return cab+`<p>${esc(n.msg||'Conectando…')}</p>`;
+  if(n.conectado){
+    const pct=n.total_gb?Math.min(100,100*n.usado_gb/n.total_gb):0;
+    return cab+`<p>Conectado como <b>${esc(n.conta)}</b>.${n.total_gb?` Usado <b>${String(n.usado_gb).replace('.',',')} GB</b> de ${String(n.total_gb).replace('.',',')} GB.`:''}</p>
+      ${n.total_gb?`<div class="medidor" style="max-width:420px;margin:8px 0 14px"><i style="width:${pct}%"></i></div>`:''}
+      ${n.enviando?`<p class="dica">Enviando agora: ${esc(n.enviando)}${n.fila?` (mais ${n.fila} na fila)`:''}</p>`:''}
+      <div class="chaves" style="margin:6px 0 12px">
+        <label class="chave"><input type="checkbox" ${n.auto?'checked':''} onchange="opcaoNuvem({auto:this.checked})">Enviar sozinho ao aprovar</label>
+        <label class="chave"><input type="checkbox" ${n.apagar?'checked':''} onchange="opcaoNuvem({apagar:this.checked})">Apagar do PC depois de enviar</label></div>
+      <p class="dica">Com "apagar do PC" ligado, o corte sai da página Postar depois de subir: você baixa pelo MEGA para postar.</p>
+      <button class="btn btn-perigo btn-peq" style="margin-top:10px" onclick="desconectarNuvem()">Desconectar</button>`;
+  }
+  return cab+`${n.estado==='erro'?`<div class="aviso" style="border-color:var(--perigo)">${esc(n.msg)}</div>`:''}
+    <div class="form" style="max-width:760px">
+      <div><label class="rot" for="mega-email">E-mail do MEGA</label><input class="campo" id="mega-email" type="email" autocomplete="username"></div>
+      <div><label class="rot" for="mega-senha">Senha do MEGA</label><input class="campo" id="mega-senha" type="password" autocomplete="current-password"></div>
+      <div><label class="rot" for="mega-cod">Código de 6 dígitos</label><input class="campo" id="mega-cod" inputmode="numeric" maxlength="6" placeholder="Só se ativou 2 etapas"></div></div>
+    <button class="btn btn-pri" style="margin-top:12px" onclick="conectarNuvem()">Conectar MEGA</button>
+    <p class="dica">Ainda não tem conta? Crie grátis em mega.io (20 GB). A senha fica só neste PC, guardada embaralhada pelo rclone; o painel não mostra nem envia para lugar nenhum além do MEGA.</p>`;
+}
+let timerNuvem=null;
+async function atualizarNuvem(){
+  try{S.nuvem=await api('/api/painel/nuvem')}catch(e){return}
+  const box=$('#nuvem'); if(!box||pagina()!=='sistema') return;
+  const editando=document.activeElement&&box.contains(document.activeElement)&&document.activeElement.tagName==='INPUT';
+  if(!editando) box.innerHTML=blocoNuvem();
+  clearTimeout(timerNuvem);
+  if(['instalando','conectando'].includes(S.nuvem.estado)||S.nuvem.enviando||S.nuvem.fila) timerNuvem=setTimeout(atualizarNuvem,2000);
+}
+async function conectarNuvem(){
+  const email=$('#mega-email').value.trim(), senha=$('#mega-senha').value, codigo=$('#mega-cod').value.trim();
+  if(!email||!senha){toast('Preencha o e-mail e a senha do MEGA');return}
+  try{await post('/api/painel/nuvem/conectar',{email,senha,codigo});$('#mega-senha').value='';S.nuvem={estado:'conectando',msg:'Conectando…'};
+    $('#nuvem').innerHTML=blocoNuvem();setTimeout(atualizarNuvem,1500)}catch(e){toast(e.message)}
+}
+async function opcaoNuvem(o){try{const r=await put('/api/painel/nuvem/opcoes',o);Object.assign(S.nuvem,r);toast('Salvo')}catch(e){toast(e.message)}}
+async function desconectarNuvem(){
+  if(!confirm('Desconectar o MEGA? Os cortes que já subiram continuam lá; os próximos não sobem mais.')) return;
+  try{S.nuvem=await post('/api/painel/nuvem/desconectar');$('#nuvem').innerHTML=blocoNuvem()}catch(e){toast(e.message)}
+}
 async function liberarEspaco(){
   if(!confirm('Apagar os vídeos dos cortes que você já descartou? Não dá para desfazer.')) return;
   try{const r=await post('/api/painel/espaco/liberar');toast(`${String(r.liberado_mb).replace('.',',')} MB liberados`);vSistema()}catch(e){toast(e.message)}
 }
 async function vSistema(){
-  try{[S.sistema,S.espaco]=await Promise.all([api('/api/painel/sistema'),api('/api/painel/espaco')])}catch(e){toast(e.message);return}
+  try{[S.sistema,S.espaco,S.nuvem]=await Promise.all([api('/api/painel/sistema'),api('/api/painel/espaco'),api('/api/painel/nuvem')])}catch(e){toast(e.message);return}
   const s=S.sistema;
   const nomes={TWITCH_CLIENT_ID:'Twitch (ID)',TWITCH_CLIENT_SECRET:'Twitch (segredo)',KICK_CLIENT_ID:'Kick (ID)',KICK_CLIENT_SECRET:'Kick (segredo)',
     YOUTUBE_API_KEY:'YouTube',ANTHROPIC_API_KEY:'IA de curadoria (opcional)'};
@@ -927,12 +976,14 @@ async function vSistema(){
       if(ia.via==='ollama')return `<p class="ok-txt">Usando Ollama no PC (modelo ${esc(ia.ollama_modelo||'?')}). Lives em inglês saem com legenda em português.</p>`;
       return `<p class="ruim-txt">Nenhuma IA ativa: títulos por regras e lives em inglês ficam com legenda em inglês.</p>
         <p class="dica">Grátis: instale o Ollama (ollama.com/download), abra o Prompt de Comando e rode <b>ollama pull qwen2.5:7b</b>. Depois feche e abra o painel.</p>`})()}</section>
+    <section class="secao" id="nuvem">${blocoNuvem()}</section>
     <section class="secao"><h2>Espaço no PC</h2>${(()=>{const e=S.espaco||{};
       return `<p>Cortes ocupam <b>${String(e.clipes_gb??'–').replace('.',',')} GB</b>. Livre no disco: <b>${String(e.livre_gb??'–').replace('.',',')} GB</b>.</p>
       <p class="dica">Ao descartar, o vídeo é apagado na hora. Só fica uma ficha pequena com a nota, que ajuda a calibrar o detector.</p>
       ${e.descartados?`<p style="margin-top:10px">${e.descartados} ${e.descartados===1?'corte descartado antes ainda ocupa':'cortes descartados antes ainda ocupam'} <b>${String(e.descartados_mb).replace('.',',')} MB</b>.</p>
         <button class="btn btn-pri btn-peq" style="margin-top:8px" onclick="liberarEspaco()">Liberar espaço</button>`:''}`})()}</section>
     <section class="secao"><h2>Qualidade de corte</h2><ul style="margin:0;padding-left:18px;line-height:1.8">${s.qualidade.map(q=>`<li>${esc(q)}</li>`).join('')}</ul></section>`;
+  const n=S.nuvem||{}; if(['instalando','conectando'].includes(n.estado)||n.fila||n.enviando) setTimeout(atualizarNuvem,2000);
 }
 
 /* ciclo */

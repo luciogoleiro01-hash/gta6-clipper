@@ -31,6 +31,17 @@ from clipper.postprocess.job import (
 )
 
 
+class NuvemLogin(BaseModel):
+    email: str
+    senha: str
+    codigo: str = ""
+
+
+class NuvemOpcoes(BaseModel):
+    auto: bool | None = None
+    apagar: bool | None = None
+
+
 class Approve(BaseModel):
     titulo: str
     versao: str = "principal"   # principal | blur | ambas (US18)
@@ -111,6 +122,9 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
     data_dir = data_dir.resolve()
     clips_dir = data_dir / "clipes"
     approved_dir = data_dir / "aprovados"
+    from clipper.cloud import Cloud
+
+    cloud = Cloud(data_dir)                 # spec 012: aprovados no MEGA do operador
     app = FastAPI(title="GTA6 Clipper — revisão")
 
     @app.on_event("startup")
@@ -229,7 +243,42 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
                   "aprovados": [a.as_posix() for a in arquivos], "decidido_ms": int(time.time() * 1000)})
         write_meta(mp4, m)
         (dest / f"{video.stem}.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
-        return {"ok": True, "arquivo": str(video)}
+        nuvem = cloud.connected() and cloud.options()["auto"]
+        if nuvem:
+            cloud.enqueue(mp4)              # aprovado por uma pessoa: pode ir para a nuvem dela (Art. II)
+        return {"ok": True, "arquivo": str(video), "nuvem": nuvem}
+
+    @app.post("/api/clips/{clip_id:path}/nuvem", status_code=202)
+    def send_to_cloud(clip_id: str) -> dict:
+        mp4 = find(clip_id)
+        if read_meta(mp4).get("decisao") != "aprovado":
+            raise HTTPException(409, "só sobe para a nuvem um corte aprovado")
+        if not cloud.connected():
+            raise HTTPException(409, "conecte o MEGA em Sistema")
+        cloud.enqueue(mp4)
+        return {"ok": True}
+
+    @app.get("/api/painel/nuvem")
+    def cloud_status() -> dict:
+        return cloud.status()
+
+    @app.post("/api/painel/nuvem/conectar", status_code=202)
+    def cloud_connect(body: NuvemLogin) -> dict:
+        if not body.email.strip() or not body.senha:
+            raise HTTPException(422, "preencha o e-mail e a senha do MEGA")
+        if cloud.status()["estado"] in ("instalando", "conectando"):
+            raise HTTPException(409, "já estou conectando")
+        cloud.connect_background(body.email, body.senha, body.codigo)
+        return {"ok": True}
+
+    @app.post("/api/painel/nuvem/desconectar")
+    def cloud_disconnect() -> dict:
+        cloud.disconnect()
+        return cloud.status()
+
+    @app.put("/api/painel/nuvem/opcoes")
+    def cloud_options(body: NuvemOpcoes) -> dict:
+        return cloud.set_options(auto=body.auto, apagar=body.apagar)
 
     @app.post("/api/clips/{clip_id:path}/legenda", status_code=202)
     def edit_captions(clip_id: str, body: CaptionEdit) -> dict:
@@ -334,6 +383,7 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
     controller = pn.LiveController(data_dir)
     ranking = pn.RankingCache()
     app.state.controller = controller
+    app.state.cloud = cloud
 
     @app.on_event("shutdown")
     def _stop_live() -> None:
@@ -503,7 +553,7 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
         return {"id": m["id"], "streamer": m.get("streamer"), "titulo": m.get("titulo"),
                 "decidido_ms": m.get("decidido_ms"), "nota_viral": m.get("nota_viral"),
                 "arquivo": arq[0] if arq else None, "arquivo_existe": bool(arq) and Path(arq[0]).exists(),
-                "textos": posting.texts_for(m), "postagens": m.get("postagens") or {},
+                "textos": posting.texts_for(m), "postagens": m.get("postagens") or {}, "nuvem": m.get("nuvem"),
                 # só as capas das redes: o meta também guarda "tempo_s" (momento do quadro), que não é arquivo
                 "capas": {k: Path(v).exists() for k, v in (m.get("capas") or {}).items()
                           if k in posting.REDES and isinstance(v, str)},

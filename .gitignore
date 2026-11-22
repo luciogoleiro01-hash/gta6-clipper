@@ -32,3 +32,6 @@ data/
 # Fontes com licença que proíbe redistribuição (ver fonts/LEIA-ME.md)
 fonts/*
 !fonts/LEIA-ME.md
+
+# Programas baixados pelo painel (rclone)
+tools/
