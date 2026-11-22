@@ -328,7 +328,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';cl
 
 /* estado */
 const S={tituloPost:{},rascunho:{},status:null,clips:[],log:[],logSeq:0,ranking:null,vigia:null,marca:null,sistema:null,edit:null,
-  versao:{},aba:'analise',modo:'vigia',links:'',limiar:0.40};
+  versao:{},aba:'analise',modo:'brasil',links:'',limiar:0.40};
 const pagina=()=>(location.hash.replace('#','')||'inicio').split('/')[0];
 
 async function carregarStatus(){
@@ -457,9 +457,10 @@ async function vCriar(semCarregar){
   const legAtual=(pv.legenda||[]).find(e=>e.id===v.legenda_estilo), ganAtual=(pv.gancho||[]).find(e=>e.id===v.gancho_estilo);
   const interr=(k,extra='')=>`<label class="interr"><input type="checkbox" ${v[k]?'checked':''} aria-label="${k}" onchange="salvarM({${k}:this.checked})" ${extra}><i></i></label>`;
   const fonte=st.ligado?`<p class="dica">O modo ao vivo já está ligado. Os ajustes daqui valem para os próximos cortes.</p>`
-    :`<div class="seg" role="group"><button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vCriar(true)">Lista de streamers</button>
+    :`<div class="seg" role="group"><button class="${S.modo==='brasil'?'on':''}" onclick="S.modo='brasil';vCriar(true)">Mais assistidos do Brasil</button>
+      <button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vCriar(true)">Minha lista</button>
       <button class="${S.modo==='links'?'on':''}" onclick="S.modo='links';vCriar(true)">Links</button></div>
-      ${S.modo==='links'?`<textarea class="campo" id="links" rows="3" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista">${esc(S.links)}</textarea>
+      ${S.modo==='brasil'?`<p class="dica" style="margin-top:10px">Grava os ${S.maxLives||2} mais assistidos do Brasil em GTA VI agora (os de <a href="#lives">Lives em alta</a>). Quem não estiver na sua lista de streamers entra nela sozinho. Confere o ranking de novo a cada hora.</p>`:S.modo==='links'?`<textarea class="campo" id="links" rows="3" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista">${esc(S.links)}</textarea>
         <label class="chave" style="margin-top:8px;display:inline-flex"><input type="checkbox" id="qj" checked>Qualquer jogo</label>`
       :`<p class="dica">Sem marcar ninguém, grava os mais assistidos da lista que estiverem em GTA VI.</p>
         <div class="chaves" style="margin-top:8px">${listaPre.map(x=>`<label class="chave"><input type="checkbox" ${escolhaPre.has(x.nome)?'checked':''} onchange="marcarPre('${esc(x.nome)}',this.checked)">${esc(x.nome)}</label>`).join('')||'<span class="dica">Carregando a lista…</span>'}</div>`}`;
@@ -520,7 +521,7 @@ function vAoVivo(){
   const escolhaPre=S.escolhaPre||new Set();
   const listaPre=(S.vigia||[]).filter(v=>v.permissao_clipar!=='nao');
   const controle=ligado?`<div class="controle" style="grid-template-columns:1fr auto">
-      <div><b>${st.config.modo==='vigia'?'Vigiando a lista de streamers':'Gravando links'}</b>
+      <div><b>${st.config.modo==='brasil'?'Gravando os mais assistidos do Brasil':st.config.modo==='vigia'?'Vigiando a lista de streamers':'Gravando links'}</b>
       <p class="dica">Até ${ses?ses.max_lives:'?'} lives ao mesmo tempo, ${ses?ses.clipes:0} cortes nesta sessão${ses&&ses.fila_vertical?`, ${ses.fila_vertical} na fila do vídeo`:''}.</p>
       <label class="rot" for="limiar-on" style="margin-top:10px">Nota mínima para cortar sozinho: <b id="limiar-on-v">${Number(st.config.limiar).toFixed(2)}</b> <span class="dica">(muda na hora)</span></label>
       <input id="limiar-on" type="range" min="0.25" max="0.9" step="0.05" value="${st.config.limiar}" style="width:100%;max-width:420px;accent-color:var(--laranja)"
@@ -528,9 +529,10 @@ function vAoVivo(){
       <button class="btn btn-perigo" onclick="desligar()">Desligar</button></div>`
     :`<div class="controle">
       <div><label class="rot">O que gravar</label><div class="seg" role="group">
-        <button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vAoVivo()">Lista de streamers</button>
+        <button class="${S.modo==='brasil'?'on':''}" onclick="S.modo='brasil';vAoVivo()">Mais assistidos do Brasil</button>
+        <button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vAoVivo()">Minha lista</button>
         <button class="${S.modo==='links'?'on':''}" onclick="S.modo='links';vAoVivo()">Links</button></div>
-        ${S.modo==='links'?`<textarea class="campo" id="links" rows="4" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista (ex.: IShowSpeed)">${esc(S.links)}</textarea>
+        ${S.modo==='brasil'?`<p class="dica" style="margin-top:10px">Grava os ${S.maxLives||2} mais assistidos do Brasil em GTA VI agora (os de <a href="#lives">Lives em alta</a>). Quem não estiver na sua lista de streamers entra nela sozinho. Confere o ranking de novo a cada hora.</p>`:S.modo==='links'?`<textarea class="campo" id="links" rows="4" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista (ex.: IShowSpeed)">${esc(S.links)}</textarea>
           <p class="dica">Um por linha: link, ou o nome de quem já está em Streamers. Todos gravam ao mesmo tempo: no notebook, mais de 2 pode pesar.</p>`
         :`<p class="dica">Sem marcar ninguém, grava os mais assistidos da lista que estiverem em GTA VI. Marque para gravar só esses:</p>
           <div class="chaves" style="margin-top:8px">${listaPre.map(v=>`<label class="chave"><input type="checkbox" ${escolhaPre.has(v.nome)?'checked':''} onchange="marcarPre('${esc(v.nome)}',this.checked)">${esc(v.nome)}</label>`).join('')||'<span class="dica">Carregando a lista…</span>'}</div>
@@ -547,7 +549,7 @@ function vAoVivo(){
   const na=ses?(ses.na_lista||[]):[];
   const escolha=new Set(ses?ses.escolha||[]:[]);
   const fora=ses?(ses.fora_do_ar||[]):[];
-  const escolher=ligado&&st.config.modo==='vigia'?`<section class="secao"><h2>Quem gravar agora</h2>
+  const escolher=ligado&&['vigia','brasil'].includes(st.config.modo)?`<section class="secao"><h2>Quem gravar agora</h2>
       <p class="dica" style="margin:-4px 0 12px">${escolha.size?'Gravando só quem você marcou.':'Automático: os mais assistidos.'} Até ${ses?ses.max_lives:2} ao mesmo tempo, entre quem está ao vivo em GTA VI. Vale na hora.</p>
       ${na.length?`<div class="escolha">${na.map(l=>`<label class="opcao ${l.gravando?'grav':''}"><input type="checkbox" onchange="S.escolhaSuja=true" data-nome="${esc(l.nome)}" ${escolha.has(l.nome)||(!escolha.size&&l.gravando)?'checked':''}>
         ${plat(l.plataforma)}<b>${esc(l.nome)}</b><span>${fmtN(l.espectadores)} assistindo${l.gravando?' · gravando':''}</span></label>`).join('')}</div>

@@ -53,7 +53,7 @@ def test_pick_targets_gta6_only_best_platform_and_permission() -> None:
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="precisa de ffmpeg")
 async def test_manual_clip_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(recorder_mod, "source_command", lambda platform, url: fake_live_cmd(40))
+    monkeypatch.setattr(recorder_mod, "source_command", lambda platform, url, tool=None: fake_live_cmd(40))
     lines: list[str] = []
     session = LiveSession(tmp_path, max_lives=2, tests=[target_from_url("https://www.twitch.tv/fake")],
                           pre_s=6, post_s=2, buffer_minutes=1, render=False, echo=lines.append)
@@ -109,7 +109,7 @@ class FakeChatSignals:
 async def test_auto_clip_from_chat_burst(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from clipper.signals.lexicon import Lexicon
 
-    monkeypatch.setattr(recorder_mod, "source_command", lambda platform, url: fake_live_cmd(45))
+    monkeypatch.setattr(recorder_mod, "source_command", lambda platform, url, tool=None: fake_live_cmd(45))
     lines: list[str] = []
     lx = Lexicon.load([ROOT / "config/lexicon/pt.yaml"])
     session = LiveSession(tmp_path, max_lives=1, tests=[target_from_url("https://www.twitch.tv/fake")],

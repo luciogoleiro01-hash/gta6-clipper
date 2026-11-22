@@ -22,9 +22,21 @@ MAX_HEIGHT = 720 if QUALITY.startswith("720") else 1080
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
 
-def source_command(platform: str, url: str) -> list[str]:
+def default_tool(platform: str) -> str:
+    return "yt-dlp" if platform == "kick" else "streamlink"
+
+
+def next_tool(platform: str, current: str, failed_fast: bool) -> str:
+    """No YouTube, se uma ferramenta cai logo de cara, a próxima tentativa usa a outra (22/11: o streamlink dava
+    "We're experiencing technical difficulties / No playable streams" onde o yt-dlp ainda consegue)."""
+    if platform != "youtube" or not failed_fast:
+        return current
+    return "yt-dlp" if current == "streamlink" else "streamlink"
+
+
+def source_command(platform: str, url: str, tool: str | None = None) -> list[str]:
     """Comando que escreve o vídeo da live (MPEG-TS) na saída padrão."""
-    if platform == "kick":
+    if (tool or default_tool(platform)) == "yt-dlp":
         return [*py_module("yt_dlp"), "--quiet", "--no-warnings", "--no-part", "--hls-use-mpegts",
                 "--ffmpeg-location", ffmpeg_path(), "-f", f"best[height<={MAX_HEIGHT}]/best", "-o", "-", url]
     return [*py_module("streamlink"), "--stdout", "--loglevel", "error", "--hls-live-edge", "3", url, QUALITY]
@@ -105,6 +117,7 @@ class Recorder:
 
     def _loop(self) -> None:
         attempt = 0
+        tool = default_tool(self.platform)
         while not self._stop.is_set():
             # nome único por sessão: nunca mistura com gravações antigas que sobraram no disco
             run_dir = self.base_dir / f"run_{self._session}_{len(self._runs) + 1}"
@@ -113,8 +126,9 @@ class Recorder:
                 f.unlink(missing_ok=True)
             with self._lock:
                 self._runs.append(SegmentBuffer(run_dir, self.buffer_minutes))
-            src_cmd = self._source_cmd or source_command(self.platform, self.url)
+            src_cmd = self._source_cmd or source_command(self.platform, self.url, tool)
             started = time.time()
+            err = ""
             try:
                 with (run_dir / "fonte.log").open("w", encoding="utf-8") as src_log, \
                         (run_dir / "ffmpeg.log").open("w", encoding="utf-8") as ff_log:
@@ -130,13 +144,19 @@ class Recorder:
                     if src.poll() is None:
                         src.terminate()
             except Exception as e:  # noqa: BLE001
-                self.last_error = str(e)
+                err = str(e)
             finally:
                 self._kill()
             if self._stop.is_set():
                 break
-            self.last_error = self.last_error or _tail(run_dir / "fonte.log") or _tail(run_dir / "ffmpeg.log")
-            if time.time() - started > 120:
+            # o erro desta tentativa (antes ficava o da primeira para sempre, mesmo depois de voltar a gravar)
+            self.last_error = err or _tail(run_dir / "fonte.log") or _tail(run_dir / "ffmpeg.log")
+            failed_fast = time.time() - started <= 120
+            new_tool = next_tool(self.platform, tool, failed_fast)
+            if new_tool != tool:
+                self.last_error = f"{self.last_error} (tentando de novo com o {new_tool})".strip()
+                tool = new_tool
+            if not failed_fast:
                 attempt = 0  # gravou por um tempo: conta como queda nova, não como falha seguida
             attempt += 1
             self.reconnects += 1

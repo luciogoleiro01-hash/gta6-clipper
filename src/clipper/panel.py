@@ -123,7 +123,9 @@ class LiveController:
                         tests.append(await asyncio.to_thread(with_channel_name, t))
             except ValueError as e:
                 self.log(f"AVISO {e}")
-        entries = load_watchlist(vigia_path()) if cfg.get("modo") == "vigia" else []
+        if cfg.get("modo") == "brasil":
+            cfg["escolhidos"] = await self._from_ranking(lives)
+        entries = load_watchlist(vigia_path()) if cfg.get("modo") in ("vigia", "brasil") else []
         if tests:  # link avulso de quem está na vigia: idioma de lá (IShowSpeed → legenda traduzida)
             try:
                 lookup = entries or load_watchlist(vigia_path())
@@ -148,8 +150,38 @@ class LiveController:
                                        echo=self.log)
             if cfg.get("escolhidos"):
                 self.session.chosen = set(cfg["escolhidos"])
-            await self.session.run(None)
+            refresher = (asyncio.create_task(self._ranking_loop(lives))
+                         if cfg.get("modo") == "brasil" else None)
+            try:
+                await self.session.run(None)
+            finally:
+                if refresher is not None:
+                    refresher.cancel()
         self.log("Modo ao vivo desligado.")
+
+    async def _from_ranking(self, lives: int) -> list[str]:
+        """Topo do ranking do Brasil → lista de streamers → quem gravar."""
+        try:
+            data = await fetch_ranking()
+        except Exception as e:  # noqa: BLE001 — sem ranking, segue com a escolha anterior
+            self.log(f"AVISO não consegui ver os mais assistidos do Brasil agora: {e}")
+            return list(self.config.get("escolhidos") or [])
+        nomes, novos = await asyncio.to_thread(register_from_ranking, data.get("brasil") or [], lives)
+        if novos:
+            self.log("Entraram na lista de streamers pelo ranking: " + ", ".join(novos))
+        self.log("Mais assistidos do Brasil agora: " + (", ".join(nomes) or "ninguém em GTA VI"))
+        return nomes
+
+    async def _ranking_loop(self, lives: int) -> None:
+        from clipper.discovery.watchlist import load_watchlist
+
+        while True:
+            await asyncio.sleep(RANKING_REFRESH_S)
+            nomes = await self._from_ranking(lives)
+            if self.session is not None and nomes:
+                self.config["escolhidos"] = nomes
+                self.session.set_entries(load_watchlist(vigia_path()))
+                self.session.set_chosen(nomes)
 
     def stop(self, wait: float = 30.0) -> None:
         s, loop = self.session, self.loop
@@ -281,6 +313,82 @@ def write_vigia(items: list[dict], path: Path | None = None) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(VIGIA_HEADER + "\n" + body, encoding="utf-8")
     os.replace(tmp, path)
+
+
+# ---------- modo "mais assistidos do Brasil" (spec 014) ----------
+RANKING_REFRESH_S = 3600   # 1 h: cada busca do ranking gasta ~200 unidades de cota do YouTube (10 mil por dia)
+
+
+def _name_key(s: str) -> str:
+    import unicodedata
+
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(c for c in s.lower() if c.isalnum())
+
+
+def _same_person(a: str, b: str) -> bool:
+    a, b = _name_key(a), _name_key(b)
+    return bool(a and b) and (a == b or (min(len(a), len(b)) >= 4 and (a in b or b in a)))
+
+
+def register_from_ranking(streams: list[dict], n: int, path: Path | None = None) -> tuple[list[str], list[str]]:
+    """Os N primeiros do ranking que podem ser clipados: (nomes para gravar, quem entrou agora na lista).
+
+    Art. III.3: só se grava quem está na lista, então quem faltar entra nela com `permissao_clipar: verificar`.
+    Quem está com `nao` nunca é escolhido. A mesma pessoa em outra plataforma (LOUD Coringa no YouTube e coringa
+    na Kick) vira um cadastro só, para não ocupar duas vagas.
+    """
+    path = path or vigia_path()
+    items = read_vigia(path)
+    nomes: list[str] = []
+    novos: list[str] = []
+    changed = False
+    for s in streams:
+        if len(nomes) >= n:
+            break
+        plat = s.get("platform")
+        if plat not in ("youtube", "twitch", "kick"):
+            continue
+        ch = str(s.get("channel_id") if plat == "youtube" else (s.get("login") or "")).strip()
+        if plat != "youtube":
+            ch = ch.lower()
+        nome_s = str(s.get("display_name") or ch).strip()
+        if not ch:
+            continue
+
+        def has(e: dict, plats: tuple[str, ...], ch: str = ch) -> bool:
+            return any(ch.lower() == str(x).lower() for p_ in plats for x in (e.get(p_) or []))
+
+        entry = (next((e for e in items if has(e, (plat,))), None)
+                 or next((e for e in items if has(e, ("youtube", "twitch", "kick"))), None)
+                 or next((e for e in items if _same_person(e["nome"], nome_s) or _same_person(e["nome"], ch)), None))
+        if entry is not None and not has(entry, (plat,)):
+            if entry.get("permissao_clipar") == "nao":
+                continue
+            cand = {**entry, plat: [*(entry.get(plat) or []), ch]}
+            try:
+                validate_streamer(cand)
+            except ValueError:
+                continue
+            entry[plat] = cand[plat]
+            changed = True
+        elif entry is None:
+            cand = {"nome": nome_s[:60], plat: [ch], "permissao_clipar": "verificar",
+                    "nota": f"Entrou pela lista de mais assistidos do Brasil em {time.strftime('%d/%m/%Y')}."}
+            try:
+                validate_streamer(cand)
+            except ValueError:
+                continue
+            items.append(cand)
+            novos.append(cand["nome"])
+            entry = cand
+            changed = True
+        if entry.get("permissao_clipar") == "nao" or entry["nome"] in nomes:
+            continue
+        nomes.append(entry["nome"])
+    if changed:
+        write_vigia(items, path)
+    return nomes, novos
 
 
 # ---------- marca ----------

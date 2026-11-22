@@ -81,7 +81,7 @@ def _safe(name: str) -> str:
 
 
 class LiveStart(BaseModel):
-    modo: str = "vigia"              # vigia | links
+    modo: str = "vigia"              # vigia | links | brasil (os mais assistidos do Brasil agora)
     links: list[str] = []
     limiar: float = 0.40
     max_lives: int | None = None
@@ -410,8 +410,8 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
 
     @app.post("/api/painel/ao-vivo/ligar")
     def live_start(body: LiveStart) -> dict:
-        if body.modo not in ("vigia", "links"):
-            raise HTTPException(422, "modo deve ser vigia ou links")
+        if body.modo not in ("vigia", "links", "brasil"):
+            raise HTTPException(422, "modo deve ser vigia, links ou brasil")
         if body.modo == "links" and not [x for x in body.links if x.strip()]:
             raise HTTPException(422, "cole pelo menos um link de live")
         if not 0.1 <= body.limiar <= 0.95:
