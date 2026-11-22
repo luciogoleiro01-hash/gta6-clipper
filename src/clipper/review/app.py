@@ -23,6 +23,8 @@ from clipper.postprocess.job import (
     LAYOUTS,
     apply_caption_edits,
     apply_edits,
+    clip_files,
+    purge_clip,
     read_meta,
     variant_path,
     write_meta,
@@ -74,6 +76,11 @@ class LiveStart(BaseModel):
     max_lives: int | None = None
     qualquer_jogo: bool = False
     escolhidos: list[str] = []      # nomes da lista de vigia; vazio = os mais assistidos
+
+
+class ReceitaNova(BaseModel):
+    nome: str
+    desc: str = ""
 
 
 class Threshold(BaseModel):
@@ -284,7 +291,42 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
             raise HTTPException(409, f"já {m['decisao']}")
         m.update({"decisao": "descartado", "decidido_ms": int(time.time() * 1000)})
         write_meta(mp4, m)
-        return {"ok": True}
+        freed = purge_clip(mp4)                 # spec 011/T1107: descartado não ocupa disco
+        m["arquivos_apagados"] = not mp4.exists()
+        write_meta(mp4, m)
+        return {"ok": True, "liberado_mb": round(freed / 1e6, 1)}
+
+    def rejected_with_files() -> list[Path]:
+        out = []
+        for meta_file in clips_dir.rglob("*.json"):
+            if meta_file.stem.endswith("_vertical") or meta_file.name.endswith(".tmp"):
+                continue
+            mp4 = meta_file.with_suffix(".mp4")
+            if read_meta(mp4).get("decisao") == "descartado" and clip_files(mp4):
+                out.append(mp4)
+        return out
+
+    @app.get("/api/painel/espaco")
+    def space() -> dict:
+        import shutil
+
+        old = rejected_with_files()
+        size = sum(p.stat().st_size for c in old for p in clip_files(c))
+        total = sum(p.stat().st_size for p in clips_dir.rglob("*") if p.is_file()) if clips_dir.exists() else 0
+        free = shutil.disk_usage(data_dir if data_dir.exists() else data_dir.parent).free
+        return {"descartados": len(old), "descartados_mb": round(size / 1e6, 1),
+                "clipes_gb": round(total / 1e9, 2), "livre_gb": round(free / 1e9, 1)}
+
+    @app.post("/api/painel/espaco/liberar")
+    def free_space() -> dict:
+        old = rejected_with_files()
+        freed = 0
+        for mp4 in old:
+            freed += purge_clip(mp4)
+            m = read_meta(mp4)
+            m["arquivos_apagados"] = not mp4.exists()
+            write_meta(mp4, m)
+        return {"apagados": len(old), "liberado_mb": round(freed / 1e6, 1)}
 
     # ---------- painel único (spec 003) ----------
     from clipper import panel as pn
@@ -404,6 +446,49 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
         return pn.marca_values()
+
+    # ---------- tela Criar: receitas e prévias de estilo (spec 011) ----------
+    @app.get("/api/painel/receitas")
+    def receitas_get() -> list[dict]:
+        return pn.read_receitas()
+
+    @app.post("/api/painel/receitas")
+    def receitas_save(body: ReceitaNova) -> list[dict]:
+        try:
+            return pn.save_receita(body.nome, body.desc)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/painel/receitas/aplicar")
+    def receitas_apply(body: ReceitaNova) -> dict:
+        try:
+            return pn.apply_receita(body.nome)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.delete("/api/painel/receitas/{nome}")
+    def receitas_delete(nome: str) -> list[dict]:
+        return pn.delete_receita(nome)
+
+    @app.get("/api/painel/previas")
+    def previas_status() -> dict:
+        from clipper.review import previews
+
+        st = previews.status(data_dir)
+        if not st["motivo"]:
+            previews.generate_all_background(data_dir)   # as que faltam, uma de cada vez
+        return st
+
+    @app.get("/api/painel/previas/{tipo}/{estilo}")
+    def previa_file(tipo: str, estilo: str) -> FileResponse:
+        from clipper.review import previews
+
+        p, why = previews.preview_path(data_dir, tipo, estilo)
+        if p is None:
+            raise HTTPException(404, why)
+        if not p.exists():
+            raise HTTPException(425, "prévia ainda sendo gerada")
+        return FileResponse(p, media_type="video/mp4")
 
     # ---------- postagem assistida (grátis; quem publica é o operador) ----------
     def approved_clip(clip_id: str) -> tuple[Path, dict]:

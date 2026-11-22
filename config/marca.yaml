@@ -12,6 +12,10 @@ legenda_contorno: 6
 legenda_palavras_por_bloco: 3
 legenda_karaoke: true          # destaca a palavra falada no momento
 legenda_pulo: 114              # "pulo" da palavra ativa, em % (100 = sem pulo)
+legenda_estilo: amarelo        # estilo escolhido na tela Criar: amarelo, palavra, karaoke, marcador, destaque, limpo
+legenda_maiusculas: true
+legenda_marcador: false        # marca-texto colorido atrás da palavra falada
+legenda_cor_marcador: "#7C3AED"
 
 # --- Gancho (título nos primeiros segundos) ---
 gancho: true

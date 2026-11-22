@@ -39,6 +39,32 @@ def read_meta(clip: Path) -> dict:
     return {"arquivo": str(clip)}
 
 
+def clip_files(clip: Path) -> list[Path]:
+    """Tudo que pertence ao corte (original, verticais, capas, legendas…), menos o `.json` com as notas."""
+    stem = clip.stem
+    out = []
+    for p in clip.parent.iterdir():
+        if p.is_file() and p != meta_path(clip) and (p.name.startswith(stem + ".") or p.name.startswith(stem + "_")):
+            out.append(p)
+    return out
+
+
+def purge_clip(clip: Path) -> int:
+    """Apaga os arquivos do corte descartado e devolve os bytes liberados. O `.json` fica (calibração).
+
+    Arquivo preso (ex.: o vídeo ainda renderizando no Windows) fica para a próxima limpeza.
+    """
+    freed = 0
+    for p in clip_files(clip):
+        try:
+            n = p.stat().st_size
+            p.unlink()
+            freed += n
+        except OSError:
+            continue
+    return freed
+
+
 def write_meta(clip: Path, meta: dict) -> None:
     """Escrita atômica (o revisor pode estar lendo ao mesmo tempo)."""
     p = meta_path(clip)
