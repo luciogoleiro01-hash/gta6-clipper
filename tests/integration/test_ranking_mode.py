@@ -90,3 +90,10 @@ def test_foreign_live_gets_translated_captions(tmp_path: Path) -> None:
     nomes, novos = pn.register_from_ranking([s], 1, p)
     assert nomes == ["IlloJuan"]
     assert {e["nome"]: e for e in pn.read_vigia(p)}["IlloJuan"]["idioma"] == "es"
+
+
+def test_panel_sends_mundo_or_brasil_not_the_ranking_data() -> None:
+    """20h10: `S.ranking` já guardava a lista de Lives em alta; o painel mandava a lista no lugar de "mundo"."""
+    from clipper.review.app import PANEL
+
+    assert "ranking:S.onde||'mundo'" in PANEL and "ranking:S.ranking" not in PANEL

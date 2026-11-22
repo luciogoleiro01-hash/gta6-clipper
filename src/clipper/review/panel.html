@@ -320,7 +320,9 @@ const icone={
 };
 async function api(url,opt){
   const r=await fetch(url,opt); let d=null; try{d=await r.json()}catch(e){}
-  if(!r.ok) throw new Error((d&&d.detail)||`erro ${r.status}`); return d;
+  if(!r.ok){const det=d&&d.detail;
+    throw new Error(Array.isArray(det)?det.map(x=>`${(x.loc||[]).slice(-1)[0]||''}: ${x.msg}`).join('; '):(det||`erro ${r.status}`))}
+  return d;
 }
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const put=(u,b)=>api(u,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -328,7 +330,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';cl
 
 /* estado */
 const S={tituloPost:{},rascunho:{},status:null,clips:[],log:[],logSeq:0,ranking:null,vigia:null,marca:null,sistema:null,edit:null,
-  versao:{},aba:'analise',modo:'brasil',ranking:'mundo',maxLives:3,links:'',limiar:0.40};
+  versao:{},aba:'analise',modo:'brasil',onde:'mundo',maxLives:3,links:'',limiar:0.40};
 const pagina=()=>(location.hash.replace('#','')||'inicio').split('/')[0];
 
 async function carregarStatus(){
@@ -460,8 +462,8 @@ async function vCriar(semCarregar){
     :`<div class="seg" role="group"><button class="${S.modo==='brasil'?'on':''}" onclick="S.modo='brasil';vCriar(true)">Mais assistidos</button>
       <button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vCriar(true)">Minha lista</button>
       <button class="${S.modo==='links'?'on':''}" onclick="S.modo='links';vCriar(true)">Links</button></div>
-      ${S.modo==='brasil'?`<div class="seg" role="group" style="margin-top:10px"><button class="${S.ranking!=='brasil'?'on':''}" onclick="S.ranking='mundo';render()">Mundo</button><button class="${S.ranking==='brasil'?'on':''}" onclick="S.ranking='brasil';render()">Só Brasil</button></div>
-          <p class="dica" style="margin-top:8px">Grava os ${S.maxLives||3} mais assistidos ${S.ranking==='brasil'?'do Brasil':'do mundo'} em GTA VI agora (os de <a href="#lives">Lives em alta</a>). Live em outra língua sai com a legenda traduzida. Quem não estiver na sua lista de streamers entra nela sozinho. Confere o ranking de novo a cada hora.</p>`:S.modo==='links'?`<textarea class="campo" id="links" rows="3" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista">${esc(S.links)}</textarea>
+      ${S.modo==='brasil'?`<div class="seg" role="group" style="margin-top:10px"><button class="${S.onde!=='brasil'?'on':''}" onclick="S.onde='mundo';render()">Mundo</button><button class="${S.onde==='brasil'?'on':''}" onclick="S.onde='brasil';render()">Só Brasil</button></div>
+          <p class="dica" style="margin-top:8px">Grava os ${S.maxLives||3} mais assistidos ${S.onde==='brasil'?'do Brasil':'do mundo'} em GTA VI agora (os de <a href="#lives">Lives em alta</a>). Live em outra língua sai com a legenda traduzida. Quem não estiver na sua lista de streamers entra nela sozinho. Confere o ranking de novo a cada hora.</p>`:S.modo==='links'?`<textarea class="campo" id="links" rows="3" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista">${esc(S.links)}</textarea>
         <label class="chave" style="margin-top:8px;display:inline-flex"><input type="checkbox" id="qj" checked>Qualquer jogo</label>`
       :`<p class="dica">Sem marcar ninguém, grava os mais assistidos da lista que estiverem em GTA VI.</p>
         <div class="chaves" style="margin-top:8px">${listaPre.map(x=>`<label class="chave"><input type="checkbox" ${escolhaPre.has(x.nome)?'checked':''} onchange="marcarPre('${esc(x.nome)}',this.checked)">${esc(x.nome)}</label>`).join('')||'<span class="dica">Carregando a lista…</span>'}</div>`}`;
@@ -533,8 +535,8 @@ function vAoVivo(){
         <button class="${S.modo==='brasil'?'on':''}" onclick="S.modo='brasil';vAoVivo()">Mais assistidos</button>
         <button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vAoVivo()">Minha lista</button>
         <button class="${S.modo==='links'?'on':''}" onclick="S.modo='links';vAoVivo()">Links</button></div>
-        ${S.modo==='brasil'?`<div class="seg" role="group" style="margin-top:10px"><button class="${S.ranking!=='brasil'?'on':''}" onclick="S.ranking='mundo';render()">Mundo</button><button class="${S.ranking==='brasil'?'on':''}" onclick="S.ranking='brasil';render()">Só Brasil</button></div>
-          <p class="dica" style="margin-top:8px">Grava os ${S.maxLives||3} mais assistidos ${S.ranking==='brasil'?'do Brasil':'do mundo'} em GTA VI agora (os de <a href="#lives">Lives em alta</a>). Live em outra língua sai com a legenda traduzida. Quem não estiver na sua lista de streamers entra nela sozinho. Confere o ranking de novo a cada hora.</p>`:S.modo==='links'?`<textarea class="campo" id="links" rows="4" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista (ex.: IShowSpeed)">${esc(S.links)}</textarea>
+        ${S.modo==='brasil'?`<div class="seg" role="group" style="margin-top:10px"><button class="${S.onde!=='brasil'?'on':''}" onclick="S.onde='mundo';render()">Mundo</button><button class="${S.onde==='brasil'?'on':''}" onclick="S.onde='brasil';render()">Só Brasil</button></div>
+          <p class="dica" style="margin-top:8px">Grava os ${S.maxLives||3} mais assistidos ${S.onde==='brasil'?'do Brasil':'do mundo'} em GTA VI agora (os de <a href="#lives">Lives em alta</a>). Live em outra língua sai com a legenda traduzida. Quem não estiver na sua lista de streamers entra nela sozinho. Confere o ranking de novo a cada hora.</p>`:S.modo==='links'?`<textarea class="campo" id="links" rows="4" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista (ex.: IShowSpeed)">${esc(S.links)}</textarea>
           <p class="dica">Um por linha: link, ou o nome de quem já está em Streamers. Todos gravam ao mesmo tempo: no notebook, mais de 2 pode pesar.</p>`
         :`<p class="dica">Sem marcar ninguém, grava os mais assistidos da lista que estiverem em GTA VI. Marque para gravar só esses:</p>
           <div class="chaves" style="margin-top:8px">${listaPre.map(v=>`<label class="chave"><input type="checkbox" ${escolhaPre.has(v.nome)?'checked':''} onchange="marcarPre('${esc(v.nome)}',this.checked)">${esc(v.nome)}</label>`).join('')||'<span class="dica">Carregando a lista…</span>'}</div>
@@ -586,7 +588,7 @@ async function salvarEscolha(auto){
   try{await post('/api/painel/ao-vivo/escolher',{nomes});toast(auto?'Voltou ao automático':'Gravando os marcados');setTimeout(async()=>{await carregarStatus();vAoVivo()},1500)}catch(e){toast(e.message)}
 }
 async function ligar(){
-  const body={modo:S.modo,limiar:S.limiar,max_lives:S.maxLives||3,ranking:S.ranking||'mundo',escolhidos:S.modo==='vigia'?[...(S.escolhaPre||[])]:[]};
+  const body={modo:S.modo,limiar:S.limiar,max_lives:S.maxLives||3,ranking:S.onde||'mundo',escolhidos:S.modo==='vigia'?[...(S.escolhaPre||[])]:[]};
   if(S.modo==='links'){S.links=$('#links').value;body.links=S.links.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);body.qualquer_jogo=$('#qj').checked}
   try{await post('/api/painel/ao-vivo/ligar',body);toast('Modo ao vivo ligado');await carregarStatus();render()}catch(e){toast(e.message)}
 }
