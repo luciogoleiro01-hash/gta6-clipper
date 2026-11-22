@@ -330,6 +330,90 @@ def marca_values() -> dict:
     return {"valores": d, "avisos": list(st.avisos)}
 
 
+# ---------- receitas (combinações salvas da tela Criar, como as "Receitas" do OpusClip) ----------
+RECEITAS_PATH = ROOT / "config" / "receitas.yaml"
+_RECEITA_CAMPOS = ("legenda", "legenda_estilo", "gancho", "gancho_estilo", "aviso_spoiler", "zoom_reacao", "emojis",
+                   "chat", "tirar_pausas", "versoes", "duracao_min", "duracao_max", "acompanhar_rosto")
+RECEITAS_PRONTAS: list[dict] = [
+    {"nome": "Gameplay com legenda", "pronta": True,
+     "desc": "Câmera em cima, legenda amarela, título na divisa e zoom no rosto nas reações.",
+     "valores": {"legenda": True, "legenda_estilo": "amarelo", "gancho": True, "gancho_estilo": "fixo",
+                 "aviso_spoiler": True, "zoom_reacao": True, "emojis": True, "chat": False, "tirar_pausas": False}},
+    {"nome": "Estilo KaBuM", "pronta": True,
+     "desc": "Só o título na divisa (sem legenda das falas), zoom no rosto e abertura de spoiler.",
+     "valores": {"legenda": False, "gancho": True, "gancho_estilo": "fixo", "aviso_spoiler": True,
+                 "zoom_reacao": True, "emojis": False, "chat": False}},
+    {"nome": "Legenda grande", "pronta": True,
+     "desc": "Uma palavra grande por vez e título amarelo no começo: bom para falas rápidas.",
+     "valores": {"legenda": True, "legenda_estilo": "palavra", "gancho": True, "gancho_estilo": "titulo",
+                 "aviso_spoiler": False, "zoom_reacao": True, "emojis": True, "tirar_pausas": True}},
+    {"nome": "Chat na tela", "pronta": True,
+     "desc": "Mostra o chat da live por cima do jogo, com legenda karaokê.",
+     "valores": {"legenda": True, "legenda_estilo": "karaoke", "gancho": True, "gancho_estilo": "fixo",
+                 "chat": True, "zoom_reacao": True, "emojis": False}},
+]
+
+
+def receitas_path() -> Path:
+    return Path(os.environ.get("RECEITAS_ARQUIVO", RECEITAS_PATH))
+
+
+def read_receitas() -> list[dict]:
+    """Prontas + as do operador (config/receitas.yaml)."""
+    p = receitas_path()
+    data = yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else {}
+    salvas = (data or {}).get("receitas") or []
+    minhas = [{**r, "pronta": False} for r in salvas if isinstance(r, dict) and r.get("nome")]
+    return RECEITAS_PRONTAS + minhas
+
+
+def recipe_values(values: dict) -> dict:
+    """Só o que uma receita guarda, expandindo o estilo de legenda nos campos de cor/tamanho."""
+    from clipper.postprocess.style import LEGENDA_ESTILOS
+
+    out = {k: v for k, v in values.items() if k in _RECEITA_CAMPOS}
+    est = out.get("legenda_estilo")
+    if est in LEGENDA_ESTILOS:
+        out.update(LEGENDA_ESTILOS[est]["valores"])
+    return out
+
+
+def apply_receita(nome: str) -> dict:
+    r = next((r for r in read_receitas() if r["nome"] == nome), None)
+    if r is None:
+        raise ValueError(f"receita não encontrada: {nome}")
+    update_marca(recipe_values(r["valores"]))
+    return marca_values()
+
+
+def save_receita(nome: str, desc: str = "") -> list[dict]:
+    """Guarda a configuração atual com um nome (não pode repetir o nome de uma pronta)."""
+    nome = nome.strip()[:40]
+    if not nome:
+        raise ValueError("dê um nome para a receita")
+    if any(r["nome"] == nome for r in RECEITAS_PRONTAS):
+        raise ValueError("esse nome é de uma receita pronta")
+    atual = marca_values()["valores"]
+    nova = {"nome": nome, "desc": desc.strip()[:120], "valores": {k: atual[k] for k in _RECEITA_CAMPOS if k in atual}}
+    p = receitas_path()
+    minhas = [r for r in read_receitas() if not r["pronta"] and r["nome"] != nome]
+    minhas = [{k: v for k, v in r.items() if k != "pronta"} for r in minhas] + [nova]
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("# Receitas salvas na tela Criar do painel.\n"
+                 + yaml.safe_dump({"receitas": minhas}, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return read_receitas()
+
+
+def delete_receita(nome: str) -> list[dict]:
+    p = receitas_path()
+    minhas = [{k: v for k, v in r.items() if k != "pronta"} for r in read_receitas()
+              if not r["pronta"] and r["nome"] != nome]
+    if p.exists() or minhas:
+        p.write_text("# Receitas salvas na tela Criar do painel.\n"
+                     + yaml.safe_dump({"receitas": minhas}, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return read_receitas()
+
+
 # ---------- sistema ----------
 def system_report() -> dict:
     import shutil

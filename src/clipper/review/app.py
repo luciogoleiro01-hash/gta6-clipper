@@ -76,6 +76,11 @@ class LiveStart(BaseModel):
     escolhidos: list[str] = []      # nomes da lista de vigia; vazio = os mais assistidos
 
 
+class ReceitaNova(BaseModel):
+    nome: str
+    desc: str = ""
+
+
 class Threshold(BaseModel):
     limiar: float
 
@@ -404,6 +409,49 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
         return pn.marca_values()
+
+    # ---------- tela Criar: receitas e prévias de estilo (spec 011) ----------
+    @app.get("/api/painel/receitas")
+    def receitas_get() -> list[dict]:
+        return pn.read_receitas()
+
+    @app.post("/api/painel/receitas")
+    def receitas_save(body: ReceitaNova) -> list[dict]:
+        try:
+            return pn.save_receita(body.nome, body.desc)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/painel/receitas/aplicar")
+    def receitas_apply(body: ReceitaNova) -> dict:
+        try:
+            return pn.apply_receita(body.nome)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.delete("/api/painel/receitas/{nome}")
+    def receitas_delete(nome: str) -> list[dict]:
+        return pn.delete_receita(nome)
+
+    @app.get("/api/painel/previas")
+    def previas_status() -> dict:
+        from clipper.review import previews
+
+        st = previews.status(data_dir)
+        if not st["motivo"]:
+            previews.generate_all_background(data_dir)   # as que faltam, uma de cada vez
+        return st
+
+    @app.get("/api/painel/previas/{tipo}/{estilo}")
+    def previa_file(tipo: str, estilo: str) -> FileResponse:
+        from clipper.review import previews
+
+        p, why = previews.preview_path(data_dir, tipo, estilo)
+        if p is None:
+            raise HTTPException(404, why)
+        if not p.exists():
+            raise HTTPException(425, "prévia ainda sendo gerada")
+        return FileResponse(p, media_type="video/mp4")
 
     # ---------- postagem assistida (grátis; quem publica é o operador) ----------
     def approved_clip(clip_id: str) -> tuple[Path, dict]:

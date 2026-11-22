@@ -29,6 +29,10 @@ class Style:
     legenda_palavras_por_bloco: int = 3
     legenda_karaoke: bool = True
     legenda_pulo: int = 114                # escala (%) do "pulo" da palavra ativa
+    legenda_estilo: str = "amarelo"        # nome do estilo escolhido no painel (LEGENDA_ESTILOS)
+    legenda_maiusculas: bool = True
+    legenda_marcador: bool = False         # palavra falada com um "marca-texto" colorido atrás
+    legenda_cor_marcador: str = "#7C3AED"
     # gancho
     gancho: bool = True
     gancho_segundos: float = 3.5
@@ -66,6 +70,49 @@ class Style:
     @property
     def watermark(self) -> str:
         return os.environ.get("MARCA_DAGUA", self.marca_dagua).strip()
+
+
+# Estilos prontos de legenda (tela Criar). Cada um só troca campos da marca; a prévia é renderizada de verdade
+# (review/previews.py), então o que aparece no painel é o que sai no vídeo.
+LEGENDA_ESTILOS: dict[str, dict] = {
+    "amarelo": {"nome": "Amarelo com pulo", "desc": "O padrão dos cortes: 3 palavras, a falada pula",
+                "valores": {"legenda_cor": "#FFE600", "legenda_cor_ativa": "#FFFFFF", "legenda_cor_destaque": "#3CFF6E",
+                            "legenda_karaoke": True, "legenda_pulo": 114, "legenda_palavras_por_bloco": 3,
+                            "legenda_tamanho": 86, "legenda_contorno": 6, "legenda_maiusculas": True,
+                            "legenda_marcador": False}},
+    "palavra": {"nome": "Uma por vez", "desc": "Uma palavra grande de cada vez",
+                "valores": {"legenda_cor": "#FFFFFF", "legenda_cor_ativa": "#FFE600", "legenda_cor_destaque": "#FFE600",
+                            "legenda_karaoke": True, "legenda_pulo": 122, "legenda_palavras_por_bloco": 1,
+                            "legenda_tamanho": 118, "legenda_contorno": 7, "legenda_maiusculas": True,
+                            "legenda_marcador": False}},
+    "karaoke": {"nome": "Karaokê", "desc": "Brancas; a falada acende em verde",
+                "valores": {"legenda_cor": "#FFFFFF", "legenda_cor_ativa": "#3CFF6E", "legenda_cor_destaque": "#FFFFFF",
+                            "legenda_karaoke": True, "legenda_pulo": 100, "legenda_palavras_por_bloco": 3,
+                            "legenda_tamanho": 86, "legenda_contorno": 6, "legenda_maiusculas": True,
+                            "legenda_marcador": False}},
+    "marcador": {"nome": "Marca-texto", "desc": "A palavra falada ganha um marca-texto roxo",
+                 "valores": {"legenda_cor": "#FFFFFF", "legenda_cor_ativa": "#FFFFFF",
+                             "legenda_cor_destaque": "#FFFFFF", "legenda_karaoke": True,
+                             "legenda_pulo": 106, "legenda_palavras_por_bloco": 3,
+                             "legenda_tamanho": 84, "legenda_contorno": 5, "legenda_maiusculas": True,
+                             "legenda_marcador": True, "legenda_cor_marcador": "#7C3AED"}},
+    "destaque": {"nome": "Palavras-chave", "desc": "Brancas, com nomes e reações em rosa",
+                 "valores": {"legenda_cor": "#FFFFFF", "legenda_cor_ativa": "#FFFFFF",
+                             "legenda_cor_destaque": "#FF3D8B", "legenda_karaoke": False,
+                             "legenda_pulo": 100, "legenda_palavras_por_bloco": 3,
+                             "legenda_tamanho": 86, "legenda_contorno": 6, "legenda_maiusculas": True,
+                             "legenda_marcador": False}},
+    "limpo": {"nome": "Limpo", "desc": "Frase inteira, minúsculas, sem efeito",
+              "valores": {"legenda_cor": "#FFFFFF", "legenda_cor_ativa": "#FFFFFF", "legenda_cor_destaque": "#FFFFFF",
+                          "legenda_karaoke": False, "legenda_pulo": 100, "legenda_palavras_por_bloco": 5,
+                          "legenda_tamanho": 70, "legenda_contorno": 4, "legenda_maiusculas": False,
+                          "legenda_marcador": False}},
+}
+GANCHO_ESTILOS: dict[str, dict] = {
+    "fixo": {"nome": "Divisa", "desc": "Branco na divisa câmera/jogo, o vídeo todo"},
+    "titulo": {"nome": "Título amarelo", "desc": "Grande no topo nos primeiros segundos"},
+    "caixa": {"nome": "Caixa", "desc": "Texto escuro numa caixa clara"},
+}
 
 
 def ass_color(hex_color: str, alpha: int = 0) -> str:

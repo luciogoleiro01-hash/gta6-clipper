@@ -147,8 +147,9 @@ def group_words(words: Sequence[WordLike], max_words: int = 3, max_chars: int = 
     return groups
 
 
-def _clean(text: str) -> str:
-    return text.replace("{", "(").replace("}", ")").replace("\\", "/").replace("\n", " ").strip().upper()
+def _clean(text: str, upper: bool = True) -> str:
+    t = text.replace("{", "(").replace("}", ")").replace("\\", "/").replace("\n", " ").strip()
+    return t.upper() if upper else t
 
 
 def _t(t: float) -> str:
@@ -171,15 +172,19 @@ def caption_events(words: Sequence[WordLike], style: Style) -> list[CaptionEvent
     active = ass_inline(style.legenda_cor_ativa)
     hot = ass_inline(style.legenda_cor_destaque)
     pulo = style.legenda_pulo
+    upper = getattr(style, "legenda_maiusculas", True)
+    # marca-texto: contorno grosso colorido atrás da palavra falada (fica como um bloco de cor)
+    marker = (f"\\3c{ass_inline(style.legenda_cor_marcador)}\\bord{style.legenda_contorno + 14}\\shad0"
+              if getattr(style, "legenda_marcador", False) else "")
     events: list[CaptionEvent] = []
 
     def render(group: list[WordLike], k: int | None) -> str:
         parts = []
         for j, w in enumerate(group):
-            txt = _clean(w.text)
+            txt = _clean(w.text, upper)
             if j == k:
                 anim = (f"\\t(0,80,\\fscx{pulo}\\fscy{pulo})\\t(80,160,\\fscx100\\fscy100)" if pulo > 100 else "")
-                parts.append(f"{{\\c{active}{anim}}}{txt}{{\\r}}")
+                parts.append(f"{{\\c{active}{marker}{anim}}}{txt}{{\\r}}")
             elif is_keyword(w.text):
                 parts.append(f"{{\\c{hot}}}{txt}{{\\r}}")
             else:

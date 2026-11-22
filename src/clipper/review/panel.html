@@ -8,8 +8,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <style>
 :root{
-  --noite:#15122E; --fundo2:#1A1638; --painel:#221D45; --painel2:#2E2858; --linha:#3B3470;
-  --texto:#F1EDFF; --suave:#A7A1C9; --fraco:#7F79A8;
+  --noite:#0D0D10; --fundo2:#121216; --painel:#18181D; --painel2:#232329; --linha:#2C2C34;
+  --texto:#F4F4F6; --suave:#A3A3AE; --fraco:#71717C;
   --magenta:#FF3D8B; --laranja:#FFB547; --legenda:#FFE600; --ok:#3DDC97; --perigo:#FF5A6E; --ao-vivo:#FF4D5E;
   --r1:6px; --r2:12px; --r3:18px;
 }
@@ -98,7 +98,7 @@ label.rot{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .live .rod span{color:var(--suave);font-size:12px;flex:1}
 .registro{background:var(--painel);border-radius:var(--r3);padding:14px 16px;margin-top:18px}
 .registro ol{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;font-size:13px}
-.registro li{display:grid;grid-template-columns:66px 1fr;gap:10px;padding:5px 0;border-top:1px solid rgba(59,52,112,.6)}
+.registro li{display:grid;grid-template-columns:66px 1fr;gap:10px;padding:5px 0;border-top:1px solid rgba(44,44,52,.8)}
 .registro li time{color:var(--fraco)}
 .registro li.corte span{color:var(--laranja);font-weight:600}
 .registro li.video span{color:var(--ok);font-weight:600}
@@ -113,7 +113,7 @@ label.rot{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .clipe .vid video{width:100%;height:100%;display:block}
 .clipe .vid .gerando{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--suave);padding:14px;
   background:#000 center/cover no-repeat}
-.clipe .vid .gerando b{background:rgba(21,18,46,.85);border-radius:var(--r1);padding:6px 10px;color:var(--texto)}
+.clipe .vid .gerando b{background:rgba(13,13,16,.85);border-radius:var(--r1);padding:6px 10px;color:var(--texto)}
 .clipe h3{margin:0;font-size:18px;font-weight:800;font-stretch:88%;line-height:1.25}
 .clipe .meta{color:var(--suave);font-size:13px;margin:4px 0 12px}
 .nota{display:flex;gap:14px;align-items:center}
@@ -127,7 +127,7 @@ label.rot{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .dim .t b{color:var(--texto)}
 .dim .b{height:5px;border-radius:3px;background:var(--painel2);margin-top:5px;overflow:hidden}
 .dim .b i{display:block;height:100%;background:var(--texto)}
-.trecho{color:#DCD7F5;font-size:13px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.trecho{color:#D9D9E0;font-size:13px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin:0}
 .lado{display:flex;flex-direction:column;gap:8px}
 .lado .btn{text-align:left;display:flex;align-items:center;gap:8px}
 .lado .btn svg{width:16px;height:16px}
@@ -194,10 +194,60 @@ label.rot{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .opcao.grav{border-color:var(--ao-vivo)}
 .opcao.off{cursor:default;opacity:.55}
 
+/* criar (estilo OpusClip) */
+.criar{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+.criar .resumo{position:sticky;top:0;background:var(--painel);border-radius:var(--r3);padding:18px}
+.resumo ul{list-style:none;margin:6px 0 16px;padding:0;font-size:13px}
+.resumo li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--linha)}
+.resumo li span{color:var(--suave)}.resumo li b{text-align:right}
+.resumo .btn-pri{width:100%;padding:12px}
+.cartao{background:var(--painel);border-radius:var(--r3);padding:18px;margin-bottom:16px}
+.cartao .ct{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.cartao .ct>div{flex:1;min-width:0}
+.cartao .ct h2{margin:0}
+.cartao .ct p{margin:2px 0 0;color:var(--suave);font-size:13px;font-weight:400}
+.interr{display:block;position:relative;width:40px;height:22px;flex:0 0 40px}
+.interr input{opacity:0;width:100%;height:100%;margin:0;position:absolute;cursor:pointer;z-index:1}
+.interr i{position:absolute;inset:0;border-radius:99px;background:var(--painel2);transition:background .15s}
+.interr i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--suave);transition:transform .15s,background .15s}
+.interr input:checked+i{background:var(--magenta)}
+.interr input:checked+i::after{transform:translateX(18px);background:#fff}
+.interr input:focus-visible+i{outline:2px solid var(--laranja);outline-offset:2px}
+.carrossel{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x mandatory}
+.carrossel.off{opacity:.35;pointer-events:none}
+.est{flex:0 0 132px;scroll-snap-align:start;background:none;border:0;padding:0;text-align:left;color:var(--texto)}
+.est .tela{display:block;position:relative;width:132px;aspect-ratio:9/16;border-radius:var(--r2);overflow:hidden;background:#000;
+  border:2px solid transparent;transition:border-color .15s}
+.est:hover .tela{border-color:var(--linha)}
+.est.on .tela{border-color:var(--magenta)}
+.est video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .15s}
+.est.tocando video{opacity:1}
+.est .mock{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:8px;text-align:center;
+  background:linear-gradient(180deg,#2a2a33 0 50%,#3a2a22 50% 100%)}
+.est .mock span{display:block;max-width:100%;min-width:0;overflow-wrap:anywhere;font:900 15px/1.15 Impact,"Archivo",sans-serif;letter-spacing:.3px;-webkit-text-stroke:3px #000;paint-order:stroke fill}
+.est .mock span em{font-style:normal;border-radius:4px;padding:0 3px}
+.est .gerar{position:absolute;left:6px;right:6px;bottom:6px;font-size:11px;background:rgba(0,0,0,.7);border-radius:6px;padding:3px 5px;color:var(--suave);display:none}
+.est.esperando .gerar{display:block}
+.est b{display:block;margin-top:7px;font-size:13px}
+.est small{display:block;color:var(--suave);font-size:11px;line-height:1.3}
+.receitas{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+.receita{flex:0 0 210px;position:relative;background:var(--noite);border:1px solid var(--linha);border-radius:var(--r2);padding:12px;text-align:left;color:var(--texto)}
+.receita:hover{border-color:var(--suave)}
+.receita.on{border-color:var(--magenta)}
+.receita b{display:block;font-size:14px;margin-bottom:4px;padding-right:46px}
+.receita small{color:var(--suave);font-size:12px;line-height:1.35;display:block}
+.receita .tag{position:absolute;top:10px;right:10px;font-size:10px;font-weight:800;color:var(--fraco);text-transform:uppercase}
+.receita .x{position:absolute;top:6px;right:8px}
+.receita.nova{border-style:dashed;color:var(--suave);display:grid;place-items:center;text-align:center}
+.ajustes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.ajuste{display:flex;align-items:center;gap:12px;background:var(--noite);border-radius:var(--r2);padding:12px}
+.ajuste div{flex:1;min-width:0}.ajuste b{display:block;font-size:13px}.ajuste small{color:var(--suave);font-size:12px;line-height:1.3;display:block}
+@media (max-width:1150px){.criar{grid-template-columns:1fr}.criar .resumo{position:static}}
+
 /* tabelas */
 table{width:100%;border-collapse:collapse}
 th{text-align:left;color:var(--fraco);font-weight:600;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--linha)}
-td{padding:10px;border-bottom:1px solid rgba(59,52,112,.6);vertical-align:middle}
+td{padding:10px;border-bottom:1px solid rgba(44,44,52,.8);vertical-align:middle}
 td .tit{color:var(--suave);font-size:12px;display:block;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dois{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 
@@ -228,6 +278,7 @@ td .tit{color:var(--suave);font-size:12px;display:block;max-width:520px;overflow
   <div class="marca">GTA6 <span>Clipper</span></div>
   <nav class="nav" id="nav" aria-label="Seções">
     <a href="#inicio" data-p="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="txt">Início</span></a>
+    <a href="#criar" data-p="criar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span class="txt">Criar</span></a>
     <a href="#ao-vivo" data-p="ao-vivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg><span class="txt">Ao vivo</span></a>
     <a href="#clipes" data-p="clipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span class="txt">Clipes</span><span class="cont" id="cont-clipes" hidden></span></a>
     <a href="#postar" data-p="postar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg><span class="txt">Postar</span><span class="cont" id="cont-postar" hidden></span></a>
@@ -288,7 +339,7 @@ async function carregarStatus(){
   const cont=$('#cont-clipes'); cont.hidden=!c.prontos; cont.textContent=c.prontos||'';
   const cp=$('#cont-postar'); cp.hidden=!c.para_postar; cp.textContent=c.para_postar||'';
   $('#topo-acoes').innerHTML=st.ligado?`<button class="btn btn-perigo btn-peq" onclick="desligar()">Desligar ao vivo</button>`
-    :`<button class="btn btn-pri btn-peq" onclick="location.hash='ao-vivo'">Ligar ao vivo</button>`;
+    :`<button class="btn btn-pri btn-peq" onclick="location.hash='criar'">Criar cortes</button>`;
 }
 async function carregarLog(){
   try{const novos=await api('/api/painel/log?desde='+S.logSeq); if(novos.length){S.log=S.log.concat(novos).slice(-300);S.logSeq=novos[novos.length-1].seq}}catch(e){}
@@ -299,7 +350,7 @@ async function carregarClips(){ try{S.clips=await api('/api/clips')}catch(e){} }
 function render(){
   const p=pagina();
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p||(p==='editor'&&a.dataset.p==='clipes')));
-  ({inicio:vInicio,'ao-vivo':vAoVivo,clipes:vClipes,editor:vEditor,postar:vPostar,lives:vLives,streamers:vStreamers,visual:vVisual,sistema:vSistema}[p]||vInicio)();
+  ({inicio:vInicio,criar:vCriar,'ao-vivo':vAoVivo,clipes:vClipes,editor:vEditor,postar:vPostar,lives:vLives,streamers:vStreamers,visual:vVisual,sistema:vSistema}[p]||vInicio)();
 }
 window.addEventListener('hashchange',()=>{S.edit=null;render()});
 
@@ -330,6 +381,129 @@ function logLista(n){
   const it=S.log.slice(-n).reverse();
   if(!it.length) return '<p class="dica">Nada ainda. O que o clipador faz aparece aqui.</p>';
   return `<div class="registro" style="padding:0;margin:0;background:none"><ol>${it.map(e=>`<li class="${e.tipo}"><time>${hora(e.ms)}</time><span>${esc(e.texto)}</span></li>`).join('')}</ol></div>`;
+}
+
+/* ---------- Criar (como o OpusClip: receita, estilo com prévia real, ajustes e resumo) ---------- */
+const AJUSTES=[
+  ['aviso_spoiler','Aviso de spoiler','Meio segundo de "AVISO DE SPOILER" antes do corte.'],
+  ['zoom_reacao','Zoom no rosto','Aproxima a câmera do streamer no pico da reação.'],
+  ['emojis','Emojis automáticos','Emoji na tela quando ele fala algo que combina.'],
+  ['chat','Chat na tela','Mostra as mensagens da live por cima do jogo.'],
+  ['tirar_pausas','Limpeza de fala','Corta os silêncios longos entre as frases.'],
+  ['acompanhar_rosto','Seguir o rosto','Na versão tela cheia, o quadro acompanha o rosto.'],
+  ['capa','Capas','Gera capa do YouTube e do TikTok para cada corte.'],
+];
+const VERSOES_C={desfocado:'Jogo inteiro, fundo desfocado',camera:'Câmera em cima, jogo embaixo',ambas:'As duas versões'};
+const GANCHO_MOCK={fixo:'background:#fff;color:#000;padding:4px 6px;-webkit-text-stroke:0',
+  titulo:'color:#FFE600',caixa:'background:#111;color:#fff;padding:4px 6px;border-radius:6px;-webkit-text-stroke:0'};
+let timerPrevias=null;
+async function carregarCriar(){
+  const [m,r,p]=await Promise.all([api('/api/painel/marca'),api('/api/painel/receitas'),api('/api/painel/previas')]);
+  S.marca=m;S.receitas=r;S.previas=p;
+}
+function mockLegenda(e){
+  const v=e.valores, up=v.legenda_maiusculas!==false, t=x=>up?x.toUpperCase():x;
+  const ativa=v.legenda_marcador?`background:${v.legenda_cor_marcador};color:${v.legenda_cor_ativa};-webkit-text-stroke:0`:`color:${v.legenda_cor_ativa}`;
+  const txt=v.legenda_palavras_por_bloco===1?`<em style="${ativa}">${t('polícia')}</em>`
+    :`${t('olha a')} <em style="${ativa}">${t('polícia')}</em>${v.legenda_palavras_por_bloco>3?' '+t('chegando'):''}`;
+  return `<span style="color:${v.legenda_cor};font-size:${Math.round(v.legenda_tamanho/6)}px">${txt}</span>`;
+}
+function cartaoEstilo(tipo,e,on){
+  const mock=tipo==='legenda'?mockLegenda(e):`<span style="${GANCHO_MOCK[e.id]||''};font-size:13px">OLHA O QUE ELE FEZ</span>`;
+  return `<button class="est ${on?'on':''}" data-tipo="${tipo}" data-id="${e.id}" aria-pressed="${on}" title="${esc(e.desc)}"
+    onmouseenter="previaOn(this)" onmouseleave="previaOff(this)" onfocus="previaOn(this)" onblur="previaOff(this)" onclick="escolherEstilo('${tipo}','${e.id}')">
+    <span class="tela"><span class="mock">${mock}</span><video muted loop playsinline preload="none"></video><span class="gerar">gerando prévia…</span></span>
+    <b>${esc(e.nome)}</b><small>${esc(e.desc)}</small></button>`;
+}
+function previaOn(el){
+  const lista=(S.previas||{})[el.dataset.tipo]||[], e=lista.find(x=>x.id===el.dataset.id);
+  if(!e||!e.pronta){el.classList.add('esperando');return}
+  const v=el.querySelector('video'), url=`/api/painel/previas/${el.dataset.tipo}/${el.dataset.id}`;
+  if(!v.getAttribute('src')){v.src=url;v.onerror=()=>{el.classList.remove('tocando');el.classList.add('esperando')}}
+  v.currentTime=0; v.play().then(()=>el.classList.add('tocando')).catch(()=>{});
+}
+function previaOff(el){const v=el.querySelector('video');el.classList.remove('tocando','esperando');if(v&&!v.paused)v.pause()}
+const receitaAtiva=r=>Object.entries(r.valores||{}).every(([k,x])=>S.marca.valores[k]===x);
+async function salvarM(vals,msg){
+  try{S.marca=await put('/api/painel/marca',vals);S.previas=await api('/api/painel/previas');if(msg)toast(msg);vCriar(true)}
+  catch(e){toast(e.message)}
+}
+function escolherEstilo(tipo,id){
+  const e=(S.previas[tipo]||[]).find(x=>x.id===id); if(!e) return;
+  if(tipo==='legenda') salvarM({...e.valores,legenda:true,legenda_estilo:id},`Legenda: ${e.nome}`);
+  else salvarM({gancho:true,gancho_estilo:id},`Gancho: ${e.nome}`);
+}
+async function aplicarReceita(nome){
+  try{S.marca=await post('/api/painel/receitas/aplicar',{nome});S.previas=await api('/api/painel/previas');toast(`Receita "${nome}" aplicada`);vCriar(true)}
+  catch(e){toast(e.message)}
+}
+async function novaReceita(){
+  const nome=prompt('Nome da receita (guarda a legenda, o gancho e os ajustes de agora):'); if(!nome) return;
+  try{S.receitas=await post('/api/painel/receitas',{nome});toast('Receita salva');vCriar(true)}catch(e){toast(e.message)}
+}
+async function apagarReceita(ev,nome){
+  ev.stopPropagation(); if(!confirm(`Apagar a receita "${nome}"?`)) return;
+  try{S.receitas=await api('/api/painel/receitas/'+encodeURIComponent(nome),{method:'DELETE'});vCriar(true)}catch(e){toast(e.message)}
+}
+async function vCriar(semCarregar){
+  if(!semCarregar||!S.marca||!S.receitas||!S.previas){
+    try{await carregarCriar()}catch(e){toast(e.message);return}
+  }
+  if(pagina()!=='criar') return;
+  const v=S.marca.valores, pv=S.previas, st=S.status||{};
+  if(S.modo==='vigia'&&!S.vigia){api('/api/painel/vigia').then(x=>{S.vigia=x;if(pagina()==='criar')vCriar(true)}).catch(()=>{});}
+  const escolhaPre=S.escolhaPre||new Set(), listaPre=(S.vigia||[]).filter(x=>x.permissao_clipar!=='nao');
+  const legAtual=(pv.legenda||[]).find(e=>e.id===v.legenda_estilo), ganAtual=(pv.gancho||[]).find(e=>e.id===v.gancho_estilo);
+  const interr=(k,extra='')=>`<label class="interr"><input type="checkbox" ${v[k]?'checked':''} aria-label="${k}" onchange="salvarM({${k}:this.checked})" ${extra}><i></i></label>`;
+  const fonte=st.ligado?`<p class="dica">O modo ao vivo já está ligado. Os ajustes daqui valem para os próximos cortes.</p>`
+    :`<div class="seg" role="group"><button class="${S.modo==='vigia'?'on':''}" onclick="S.modo='vigia';vCriar(true)">Lista de streamers</button>
+      <button class="${S.modo==='links'?'on':''}" onclick="S.modo='links';vCriar(true)">Links</button></div>
+      ${S.modo==='links'?`<textarea class="campo" id="links" rows="3" style="margin-top:10px" oninput="S.links=this.value" placeholder="Um por linha: link da live (twitch.tv/…, youtube.com/…, kick.com/…) ou o nome de alguém da lista">${esc(S.links)}</textarea>
+        <label class="chave" style="margin-top:8px;display:inline-flex"><input type="checkbox" id="qj" checked>Qualquer jogo</label>`
+      :`<p class="dica">Sem marcar ninguém, grava os mais assistidos da lista que estiverem em GTA VI.</p>
+        <div class="chaves" style="margin-top:8px">${listaPre.map(x=>`<label class="chave"><input type="checkbox" ${escolhaPre.has(x.nome)?'checked':''} onchange="marcarPre('${esc(x.nome)}',this.checked)">${esc(x.nome)}</label>`).join('')||'<span class="dica">Carregando a lista…</span>'}</div>`}`;
+  const motivo=pv.motivo?`<p class="dica">${esc(pv.motivo)}: por enquanto o cartão mostra só um desenho do estilo.</p>`
+    :((pv.legenda||[]).concat(pv.gancho||[]).some(e=>!e.pronta)?'<p class="dica">Montando as prévias com um corte seu, uma de cada vez…</p>':'');
+  $('#view').innerHTML=`<div class="cab"><div><h1>Criar</h1><p class="sub">Escolha o visual dos cortes. Passe o mouse num estilo para ver como fica num corte seu.</p></div></div>
+  <div class="criar"><div>
+    <section class="cartao"><div class="ct"><div><h2>De onde cortar</h2></div></div>${fonte}</section>
+    <section class="cartao"><div class="ct"><div><h2>Receitas</h2><p>Combinações prontas de legenda, gancho e ajustes. Um clique aplica tudo.</p></div></div>
+      <div class="receitas">${S.receitas.map(r=>`<button class="receita ${receitaAtiva(r)?'on':''}" onclick="aplicarReceita('${esc(r.nome).replace(/'/g,"\\'")}')">
+        ${r.pronta?'<span class="tag">pronta</span>':`<span class="x" role="button" aria-label="Apagar" onclick="apagarReceita(event,'${esc(r.nome).replace(/'/g,"\\'")}')">×</span>`}
+        <b>${esc(r.nome)}</b><small>${esc(r.desc||'Sua receita')}</small></button>`).join('')}
+        <button class="receita nova" onclick="novaReceita()"><span>+ Salvar o que está escolhido como receita</span></button></div></section>
+    <section class="cartao"><div class="ct"><div><h2>Legendas</h2><p>O que o streamer fala, palavra por palavra. Lives em inglês saem traduzidas.</p></div>${interr('legenda')}</div>
+      <div class="carrossel ${v.legenda?'':'off'}">${(pv.legenda||[]).map(e=>cartaoEstilo('legenda',e,e.id===v.legenda_estilo)).join('')}</div>${motivo}</section>
+    <section class="cartao"><div class="ct"><div><h2>Gancho automático</h2><p>Título no começo do vídeo, escrito pela IA a partir do que ele falou.</p></div>${interr('gancho')}</div>
+      <div class="carrossel ${v.gancho?'':'off'}">${(pv.gancho||[]).map(e=>cartaoEstilo('gancho',e,e.id===v.gancho_estilo)).join('')}</div></section>
+    <section class="cartao"><div class="ct"><div><h2>Ajustes</h2></div></div>
+      <div class="ajustes">${AJUSTES.map(([k,n,d])=>`<div class="ajuste"><div><b>${n}</b><small>${d}</small></div>${interr(k)}</div>`).join('')}</div></section>
+    <section class="cartao"><div class="ct"><div><h2>Recorte</h2></div></div><div class="form">
+      <div><label class="rot" for="cv">Formato</label><select class="campo" id="cv" onchange="salvarM({versoes:this.value})">${Object.entries(VERSOES_C).map(([k,n])=>`<option value="${k}" ${v.versoes===k?'selected':''}>${n}</option>`).join('')}</select></div>
+      <div><label class="rot" for="dmin">Duração (s)</label><div style="display:flex;gap:6px;align-items:center">
+        <input class="campo" id="dmin" type="number" min="5" step="5" value="${v.duracao_min}" onchange="salvarM({duracao_min:parseFloat(this.value)})"> a
+        <input class="campo" id="dmax" type="number" min="10" step="5" value="${v.duracao_max}" onchange="salvarM({duracao_max:parseFloat(this.value)})"></div></div>
+      ${st.ligado?'':`<div><label class="rot" for="climiar">Nota mínima para cortar: <b id="climiar-v">${S.limiar.toFixed(2)}</b></label>
+        <input id="climiar" type="range" min="0.25" max="0.7" step="0.05" value="${S.limiar}" style="width:100%;accent-color:var(--magenta)"
+          oninput="S.limiar=parseFloat(this.value);$('#climiar-v').textContent=S.limiar.toFixed(2);const r=$('#r-limiar');if(r)r.textContent=S.limiar.toFixed(2)">
+        <p class="dica">Mais baixa, mais cortes.</p></div>
+      <div><label class="rot" for="cmax">Lives ao mesmo tempo</label><select class="campo" id="cmax" onchange="S.maxLives=parseInt(this.value)">${[1,2,3].map(n=>`<option value="${n}" ${n===(S.maxLives||2)?'selected':''}>${n}</option>`).join('')}</select></div>`}
+    </div></section>
+  </div>
+  <aside class="resumo"><h2>Resumo</h2><ul>
+    <li><span>Legenda</span><b>${v.legenda?esc(legAtual?legAtual.nome:v.legenda_estilo):'desligada'}</b></li>
+    <li><span>Gancho</span><b>${v.gancho?esc(ganAtual?ganAtual.nome:v.gancho_estilo):'desligado'}</b></li>
+    <li><span>Formato</span><b>${esc(VERSOES_C[v.versoes]||v.versoes)}</b></li>
+    <li><span>Duração</span><b>${v.duracao_min}–${v.duracao_max} s</b></li>
+    <li><span>Ligados</span><b>${AJUSTES.filter(([k])=>v[k]).map(([,n])=>n).join(', ')||'nenhum'}</b></li>
+    ${st.ligado?'':`<li><span>Nota mínima</span><b id="r-limiar">${S.limiar.toFixed(2)}</b></li>`}</ul>
+    ${st.ligado?`<button class="btn btn-pri" onclick="location.hash='ao-vivo'">Ver o ao vivo</button>`:`<button class="btn btn-pri" onclick="ligar()">Ligar ao vivo</button>`}
+    <p class="dica">Nada é postado sem você aprovar em Clipes.</p></aside></div>`;
+  clearTimeout(timerPrevias);
+  if(!pv.motivo&&(pv.legenda||[]).concat(pv.gancho||[]).some(e=>!e.pronta)){
+    timerPrevias=setTimeout(async()=>{if(pagina()!=='criar')return;try{S.previas=await api('/api/painel/previas')}catch(e){}
+      if(pagina()==='criar'&&!document.querySelector('.est.tocando,.est.esperando')&&!(document.activeElement&&['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)))vCriar(true)},5000);
+  }
 }
 
 /* ---------- Ao vivo ---------- */
