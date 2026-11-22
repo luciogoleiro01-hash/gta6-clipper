@@ -604,6 +604,27 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
     def sistema() -> dict:
         return pn.system_report()
 
+    # ---------- aplicativo de PC (spec 013) ----------
+    @app.post("/api/painel/ping")
+    def ping() -> dict:
+        app.state.ultimo_ping = time.time()   # a janela está aberta
+        return {"ok": True}
+
+    @app.post("/api/painel/sair")
+    def quit_app() -> dict:
+        server = getattr(app.state, "server", None)
+        if server is None:
+            raise HTTPException(409, "aberto pelo .bat: feche a janela preta para desligar")
+        server.should_exit = True
+        return {"ok": True}
+
+    @app.get("/favicon.ico")
+    def favicon() -> FileResponse:
+        ico = Path(__file__).resolve().parents[3] / "assets" / "app.ico"
+        if not ico.exists():
+            raise HTTPException(404, "sem ícone")
+        return FileResponse(ico, media_type="image/x-icon")
+
     @app.get("/", response_class=HTMLResponse)
     def page() -> str:
         return PANEL if panel else PAGE
