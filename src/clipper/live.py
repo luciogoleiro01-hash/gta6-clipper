@@ -305,6 +305,10 @@ class LiveSession:
             sig.scorer.audio_only_threshold = value
             sig.scorer.threshold = value
 
+    def set_entries(self, entries: list[WatchEntry]) -> None:
+        """Lista de streamers nova (o modo "mais assistidos do Brasil" acrescenta gente durante a sessão)."""
+        self.wl = Watchlist(entries) if entries else None
+
     def set_chosen(self, names: list[str]) -> None:
         """Operador escolheu quem gravar. Para quem saiu da escolha e começa quem entrou (sem esperar a vigia)."""
         self.chosen = {n.strip() for n in names if n and n.strip()}

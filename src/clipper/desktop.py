@@ -79,9 +79,42 @@ def open_window(browser: Path | None, url: str, profile: Path) -> subprocess.Pop
     return subprocess.Popen(window_cmd(browser, url, profile))  # noqa: S603 — caminho do Edge/Chrome do Windows
 
 
+CREATE_NEW_CONSOLE = 0x00000010
+DETACHED_PROCESS = 0x00000008
+CREATE_NO_WINDOW = 0x08000000
+
+
+def hide_consoles(popen: type = subprocess.Popen, force: bool = False) -> None:
+    """Sem janela preta: no Windows, cada ffmpeg/streamlink/yt-dlp chamado pelo aplicativo abriria um cmd próprio
+    (22/11 22h13). Todo processo filho passa a nascer com CREATE_NO_WINDOW. Vale também para o asyncio, cujo Popen
+    do Windows herda de subprocess.Popen."""
+    if (os.name != "nt" and not force) or getattr(popen, "_sem_janela", False):
+        return
+    original = popen.__init__
+
+    def init(self, *args, **kw):  # noqa: ANN001, ANN002, ANN003
+        flags = kw.get("creationflags") or 0
+        if not flags & (CREATE_NEW_CONSOLE | DETACHED_PROCESS):
+            kw["creationflags"] = flags | CREATE_NO_WINDOW
+        original(self, *args, **kw)
+
+    popen.__init__ = init
+    popen._sem_janela = True
+
+
+def load_settings(root: Path) -> None:
+    """Chaves da Twitch, Kick e YouTube do `.env` (o `.bat` antigo passava pelo cli, que já carregava; 22/11 20h15
+    o aplicativo abria sem elas e o ranking voltava vazio)."""
+    from clipper.env import load_dotenv
+
+    load_dotenv(root / ".env")
+
+
 def run(porta: int = PORTA, data_dir: str = "data") -> None:
     import uvicorn
 
+    load_settings(Path(__file__).resolve().parents[2])
+    hide_consoles()
     data = Path(data_dir).resolve()
     prepare_env(data / "logs" / "aplicativo.log")
     url = f"http://127.0.0.1:{porta}"
