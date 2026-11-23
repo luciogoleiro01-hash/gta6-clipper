@@ -975,11 +975,11 @@ async function vSistema(){
   try{[S.sistema,S.espaco,S.nuvem]=await Promise.all([api('/api/painel/sistema'),api('/api/painel/espaco'),api('/api/painel/nuvem')])}catch(e){toast(e.message);return}
   const s=S.sistema;
   const nomes={TWITCH_CLIENT_ID:'Twitch (ID)',TWITCH_CLIENT_SECRET:'Twitch (segredo)',KICK_CLIENT_ID:'Kick (ID)',KICK_CLIENT_SECRET:'Kick (segredo)',
-    YOUTUBE_API_KEY:'YouTube',ANTHROPIC_API_KEY:'IA de curadoria (opcional)'};
+    YOUTUBE_API_KEY:'YouTube',ANTHROPIC_API_KEY:'Claude (IA paga, opcional)'};
   $('#view').innerHTML=`<div class="cab"><div><h1>Sistema</h1><p class="sub">O que o clipador encontrou neste computador.</p></div>
       <div class="acoes"><button class="btn btn-perigo" onclick="fecharPrograma()">Fechar o programa</button></div></div>
     <div class="dois"><section class="secao"><h2>Chaves no .env</h2><table><tbody>${Object.entries(s.chaves).map(([k,ok])=>`<tr><td>${nomes[k]||k}</td>
-      <td class="${ok?'ok-txt':(k==='ANTHROPIC_API_KEY'?'':'ruim-txt')}">${ok?'configurada':'não configurada'}</td></tr>`).join('')}</tbody></table>
+      <td class="${ok?'ok-txt':(k==='ANTHROPIC_API_KEY'?'':'ruim-txt')}">${ok?'configurada':(k==='ANTHROPIC_API_KEY'&&(s.ia||{}).via==='ollama'?'não precisa: usando o Ollama':'não configurada')}</td></tr>`).join('')}</tbody></table>
       <p class="dica">As chaves ficam só no arquivo .env do seu computador; o painel não mostra os valores.</p></section>
     <section class="secao"><h2>Computador</h2><table><tbody>
       <tr><td>ffmpeg</td><td class="${s.ffmpeg?'ok-txt':'ruim-txt'}">${s.ffmpeg?'encontrado':'não encontrado'}</td></tr>
