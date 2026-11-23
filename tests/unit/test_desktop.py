@@ -121,3 +121,15 @@ def test_app_reads_the_keys_from_dotenv(monkeypatch, tmp_path: Path) -> None:  #
     desktop.load_settings(tmp_path)
     assert desktop.os.environ["TWITCH_CLIENT_ID"] == "abc"
     monkeypatch.delenv("TWITCH_CLIENT_ID")
+
+
+def test_child_processes_never_open_a_console() -> None:
+    class FakePopen:
+        def __init__(self, *args, **kw) -> None:  # noqa: ANN002, ANN003
+            self.kw = kw
+
+    desktop.hide_consoles(FakePopen, force=True)
+    desktop.hide_consoles(FakePopen, force=True)               # chamar duas vezes não embrulha de novo
+    assert FakePopen(["ffmpeg"]).kw["creationflags"] == desktop.CREATE_NO_WINDOW
+    assert FakePopen(["x"], creationflags=0x200).kw["creationflags"] == 0x200 | desktop.CREATE_NO_WINDOW
+    assert FakePopen(["x"], creationflags=desktop.CREATE_NEW_CONSOLE).kw["creationflags"] == desktop.CREATE_NEW_CONSOLE

@@ -5,3 +5,4 @@
 - [x] T1303 Rotas `ping` e `sair`, aviso ao fechar com o ao vivo ligado, botão "Fechar o programa", ícone da janela
 - [x] T1304 Ícone e atalho "GTA6 Clipper"
 - [x] T1305 Ponto de partida que anota qualquer erro (`clipper.launch`) e atalhos criados pelo próprio Windows
+- [x] T1307 Processos filhos (ffmpeg, streamlink, yt-dlp) abrem sem janela de cmd no aplicativo
