@@ -170,18 +170,65 @@ def question_from_post(post: str) -> str:
     return t if 6 <= len(t) <= 140 and "?" in t else ""
 
 
-def post_texts(nome: str, platform_label: str, source_url: str, kind: str | None, title: str,
-               pergunta: str = "") -> dict:
-    """Descrição do YouTube e legenda do TikTok: frase que puxa comentário + crédito (Art. III) + hashtags.
+CTA = "Se inscreva e ative o 🔔 pra mais cortes da live."
+COMENTA = "Comenta aí 👇"
+_GENERICAS = {"gta6", "gtavi", "gta", "shorts", "cortes", "grandtheftauto6", "gta6gameplay", "viral"}
 
-    `pergunta`: a da IA para este corte; sem ela, a do tipo do momento (ou a neutra).
+
+def topic_tags(words: Sequence[str] | None, limite: int = 4) -> list[str]:
+    """Hashtags do assunto do corte (a IA manda "urso", "polícia"…): sem espaço, minúsculas, sem repetir as fixas."""
+    out: list[str] = []
+    for w in words or []:
+        core = re.sub(r"[^\w]", "", str(w).lower().lstrip("#"))
+        if len(core) < 2 or core in _GENERICAS or f"#{core}" in out:
+            continue
+        out.append(f"#{core}")
+    return out[:limite]
+
+
+def youtube_title(title: str, nome: str) -> str:
+    """Os cortes que bombam põem hashtags no próprio título (viram links): KonnorzinClips, 5,2 mil views, usa
+    "#shorts #loudcoringa #coringa #coringaloud #cortesloudcoringa…"; Kosky, 232 mil, "#kosky #gtavi #gta6".
+    Entram em ordem enquanto couberem nos 100 caracteres do YouTube."""
+    title = " ".join(str(title).split())
+    t = tag(nome) if nome else ""
+    cands = ["#gta6", t, f"#cortes{t[1:]}" if t else "", "#gtavi", "#shorts"]
+    out = title
+    for h in dict.fromkeys(x for x in cands if x):
+        if h.lower() in out.lower().split():
+            continue
+        if len(out) + 1 + len(h) > 100:
+            break
+        out = f"{out} {h}"
+    return out
+
+
+def post_texts(nome: str, platform_label: str, source_url: str, kind: str | None, title: str,
+               pergunta: str = "", contexto: str = "", tags: Sequence[str] | None = None) -> dict:
+    """Descrição do YouTube e legenda do TikTok no formato do corte que mais rendeu no canal (spec 015).
+
+    contexto (frase com suspense) → pergunta + "Comenta aí 👇" → convite pra se inscrever → crédito (Art. III)
+    → 3 hashtags (aparecem em cima do título) → hashtags de busca (streamer + "cortes", GTA VI, assunto).
+    `pergunta`/`contexto`/`tags` vêm da IA; sem ela, a pergunta do tipo do momento (ou a neutra).
     """
     m = MOMENTS.get(kind or "", GENERIC)
-    q = pergunta or m["pergunta"]
-    credito = f"Créditos: {_name(nome)} ({platform_label}) — live completa: {source_url}"
-    yt = "\n".join([q, "", credito, "", " ".join(hashtags(nome, "youtube"))])
-    tk = "\n".join([title, q, credito, " ".join(hashtags(nome, "tiktok"))])
-    return {"youtube": yt, "tiktok": tk}
+    q = (pergunta or m["pergunta"]).strip()
+    q_line = q if "comenta" in q.lower() else f"{q} {COMENTA}"
+    nm = _name(nome)
+    t = tag(nome) if nome else ""
+    credito = f"🎮 Créditos: {nm} ({platform_label}) — live completa: {source_url}"
+    assunto = topic_tags(tags)
+    busca = ["#gtavi", "#grandtheftauto6", "#gta6gameplay"]
+    if t:
+        busca += [f"{t}cortes", f"#cortes{t[1:]}"]
+    contexto = " ".join(str(contexto or "").split())
+    yt = [x for x in (contexto, q_line) if x] + ["", CTA, credito, "",
+                                                 " ".join(hashtags(nome, "youtube")),
+                                                 " ".join(dict.fromkeys(busca + assunto))]
+    tk_tags = [x for x in ("#gta6", t, "#gtavi", f"{t}cortes" if t else "#cortes",
+                           (assunto or ["#gta6brasil"])[0]) if x]
+    tk = [title] + ([contexto] if contexto else []) + [q_line, credito, " ".join(dict.fromkeys(tk_tags))]
+    return {"youtube": "\n".join(yt), "tiktok": "\n".join(tk)}
 
 
 def bad_hook(text: str) -> bool:

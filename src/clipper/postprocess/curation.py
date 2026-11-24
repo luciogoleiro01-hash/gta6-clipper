@@ -41,6 +41,9 @@ class Curation:
     titulo: str = ""
     subtitulo: str = ""     # linha menor embaixo do título no vídeo, ex.: "(FARELO É A CARA DO ALAN)"
     momento: str = ""       # risada, policia, realismo... (viral.MOMENTS)
+    contexto: str = ""      # 1ª linha da descrição: o momento contado com suspense (spec 015)
+    pergunta: str = ""      # pergunta que puxa comentário
+    tags: list[str] = field(default_factory=list)   # assunto do corte, vira hashtag: urso, polícia…
 
     def to_meta(self) -> dict:
         return asdict(self)
@@ -288,7 +291,8 @@ Mensagens do chat nesse trecho (amostra): {chat}
 Responda SÓ um JSON:
 {{"notas": {{"gancho": 0-25, "engajamento": 0-25, "valor": 0-25, "compartilhamento": 0-25}},
  "tipo_gancho": "pergunta|humor|reação|descoberta|polêmica|fala", "relevancia": 0-100,
- "titulo": "...", "gancho": "...", "subtitulo": "...", "inicio": s, "fim": s, "porque": "...", "post": "..."}}
+ "titulo": "...", "gancho": "...", "subtitulo": "...", "inicio": s, "fim": s, "porque": "...",
+ "contexto": "...", "pergunta": "...", "tags": ["...", "..."], "post": "..."}}
 Regras:
 - notas: gancho = os 3 primeiros segundos fazem parar de rolar? engajamento = grito, surto, chat agitado;
   valor = se entende sem contexto; compartilhamento = alguém mandaria pra um amigo? Enrolação, propaganda,
@@ -297,8 +301,17 @@ Regras:
   do streamer ou "GTA 6". Nunca copie um pedaço da fala; nunca termine com reticências. Exemplos que viralizaram:
   "ALANZOKA VENDO O MAPA DE GTA 6 PELA PRIMEIRA VEZ", "A PERSONALIZAÇÃO DE CARROS NO GTA 6 ESTÁ INSANA!",
   "O REALISMO NO GTA VI", "MISSÃO NO GTA PERSEGUIÇÃO", "DA PRA TREINAR NO GTA VI".
-- titulo (do post): até 70 letras, começa com o nome do streamer e tem "GTA 6"; promete o que acontece sem
-  entregar o final; 1 emoji no fim. Ex.: "Alanzoka vendo o mapa de GTA 6 pela PRIMEIRA VEZ 🗺️".
+- titulo (do post): até 60 letras. Nome do streamer + verbo forte + 1 a 3 palavras-chave em MAIÚSCULAS + "no
+  GTA 6" + 1 ou 2 emojis no fim. Conta o que acontece sem entregar o final. Exemplos do canal que mais renderam:
+  "Alanzoka foi PERSEGUIDO por um URSO no GTA 6 😱🐻", "Alanzoka CAPOTOU o Corsa no GTA 6 😂🚗",
+  "As LIVES do Alanzoka são feitas por IA? 😮". Também funciona suspense em MAIÚSCULAS com "..." no fim, como
+  "KOSKY FOI O PRIMEIRO BRASILEIRO..." (232 mil views), ou pergunta que o público vive, como
+  "JÁ ACONTECEU COM VOCÊ? 😂". Evite título genérico ("momento épico", "não acreditou").
+- contexto: 1 frase de até 110 letras que conta o começo do momento e corta no suspense, com "…" e 1 ou 2 emojis.
+  Ex.: "O Alanzoka só queria explorar Leonida… até um URSO aparecer do nada 🐻💨".
+- pergunta: 1 pergunta curta que o público responde nos comentários, sobre o momento.
+  Ex.: "Você correria ou enfrentaria?". Nada de "você também ia rir?" se ninguém riu.
+- tags: 1 a 3 palavras do assunto (sem #), ex.: ["urso", "perseguição"].
 - subtitulo: comentário curto e engraçado, até 30 letras, ex.: "FARELO É A CARA DO ALAN" (ou vazio).
 - inicio/fim: {min_dur:.0f} a {max_dur:.0f} s, o mais curto que conta a história inteira (20 a 35 s costuma ser o
   melhor); comece no máximo 2 s antes do que prende, nunca com "é...", "então...", "tipo"; termine logo depois da
@@ -466,6 +479,14 @@ def curate(words: Sequence[WordLike], duration: float, peak: float | None, signa
     if "relevancia" in data:
         cur.relevancia = int(max(0, min(100, _num(data["relevancia"], cur.relevancia))))
     cur.post = str(data.get("post") or "").strip()
+    ctx = " ".join(str(data.get("contexto") or "").split())
+    if 10 <= len(ctx) <= 160:
+        cur.contexto = ctx
+    perg = " ".join(str(data.get("pergunta") or "").split())
+    if 5 <= len(perg) <= 120 and "?" in perg:
+        cur.pergunta = perg
+    raw_tags = data.get("tags") if isinstance(data.get("tags"), list) else []
+    cur.tags = [t for t in (str(x).strip().lstrip("#").strip() for x in raw_tags) if 2 <= len(t) <= 30][:3]
     porque = str(data.get("porque") or "").strip()
     cur.motivos = ([f"IA: {porque}"] if porque else []) + cur.motivos
     cur.fonte = kind
