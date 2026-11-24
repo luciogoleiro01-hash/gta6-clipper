@@ -304,7 +304,9 @@ Regras:
 - titulo (do post): até 60 letras. Nome do streamer + verbo forte + 1 a 3 palavras-chave em MAIÚSCULAS + "no
   GTA 6" + 1 ou 2 emojis no fim. Conta o que acontece sem entregar o final. Exemplos do canal que mais renderam:
   "Alanzoka foi PERSEGUIDO por um URSO no GTA 6 😱🐻", "Alanzoka CAPOTOU o Corsa no GTA 6 😂🚗",
-  "As LIVES do Alanzoka são feitas por IA? 😮". Evite título genérico ("momento épico", "não acreditou").
+  "As LIVES do Alanzoka são feitas por IA? 😮". Também funciona suspense em MAIÚSCULAS com "..." no fim, como
+  "KOSKY FOI O PRIMEIRO BRASILEIRO..." (232 mil views), ou pergunta que o público vive, como
+  "JÁ ACONTECEU COM VOCÊ? 😂". Evite título genérico ("momento épico", "não acreditou").
 - contexto: 1 frase de até 110 letras que conta o começo do momento e corta no suspense, com "…" e 1 ou 2 emojis.
   Ex.: "O Alanzoka só queria explorar Leonida… até um URSO aparecer do nada 🐻💨".
 - pergunta: 1 pergunta curta que o público responde nos comentários, sobre o momento.

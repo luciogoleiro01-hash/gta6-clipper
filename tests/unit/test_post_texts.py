@@ -50,11 +50,12 @@ def test_tiktok_caption_is_short_and_has_five_tags() -> None:
     assert len(tk) <= 2200
 
 
-def test_youtube_title_gets_two_hashtags_when_they_fit() -> None:
+def test_youtube_title_gets_streamer_hashtags_while_they_fit() -> None:
     assert viral.youtube_title("Alanzoka CAPOTOU o Corsa no GTA 6 😂🚗", "Alanzoka") == \
-        "Alanzoka CAPOTOU o Corsa no GTA 6 😂🚗 #gta6 #alanzoka"
-    longo = "x" * 95
-    assert viral.youtube_title(longo, "Alanzoka") == longo                      # não passa de 100
+        "Alanzoka CAPOTOU o Corsa no GTA 6 😂🚗 #gta6 #alanzoka #cortesalanzoka #gtavi #shorts"
+    longo = "x" * 94
+    assert viral.youtube_title(longo, "Alanzoka") == longo + " #gta6"            # só o que cabe em 100
+    assert len(viral.youtube_title("y" * 80, "Alanzoka")) <= 100
     assert viral.youtube_title("Coringa no GTA 6 #gta6", "Coringa").count("#gta6") == 1
 
 
@@ -67,7 +68,7 @@ def test_posting_uses_the_youtube_title_and_keeps_both_tag_lines() -> None:
     desc = _t(pergunta=Q, contexto=CTX)["youtube"]
     t = default_texts({"titulo": "Alanzoka CAPOTOU o Corsa no GTA 6 😂🚗", "descricao": desc,
                        "streamer": "Alanzoka (Twitch)"})
-    assert t["youtube"]["titulo"].endswith("#gta6 #alanzoka")
+    assert "#gta6 #alanzoka #cortesalanzoka" in t["youtube"]["titulo"]
     assert t["youtube"]["descricao"].count("#shorts") == 1
 
 

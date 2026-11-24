@@ -187,11 +187,20 @@ def topic_tags(words: Sequence[str] | None, limite: int = 4) -> list[str]:
 
 
 def youtube_title(title: str, nome: str) -> str:
-    """Os cortes que bombam põem #gta6 e o streamer no próprio título (viram links); só se couber em 100."""
+    """Os cortes que bombam põem hashtags no próprio título (viram links): KonnorzinClips, 5,2 mil views, usa
+    "#shorts #loudcoringa #coringa #coringaloud #cortesloudcoringa…"; Kosky, 232 mil, "#kosky #gtavi #gta6".
+    Entram em ordem enquanto couberem nos 100 caracteres do YouTube."""
     title = " ".join(str(title).split())
-    faltam = [h for h in ("#gta6", tag(nome) if nome else "") if h and h.lower() not in title.lower()]
-    cand = " ".join([title, *faltam])
-    return cand if faltam and len(cand) <= 100 else title
+    t = tag(nome) if nome else ""
+    cands = ["#gta6", t, f"#cortes{t[1:]}" if t else "", "#gtavi", "#shorts"]
+    out = title
+    for h in dict.fromkeys(x for x in cands if x):
+        if h.lower() in out.lower().split():
+            continue
+        if len(out) + 1 + len(h) > 100:
+            break
+        out = f"{out} {h}"
+    return out
 
 
 def post_texts(nome: str, platform_label: str, source_url: str, kind: str | None, title: str,
