@@ -41,8 +41,11 @@ def default_texts(meta: dict) -> dict:
     if meta.get("legenda_tiktok"):   # texto no padrão viral (postprocess/viral.py); o título aprovado vai na 1ª linha
         linhas = str(meta["legenda_tiktok"]).splitlines()
         tiktok = "\n".join([titulo] + linhas[1:])
+    from clipper.postprocess.viral import youtube_title
+
+    nome = re.sub(r"\s*\([^)]*\)\s*$", "", str(meta.get("streamer") or "")).strip()
     return {
-        "youtube": {"titulo": _clean_title(titulo), "descricao": yt_desc[:YT_DESC_MAX]},
+        "youtube": {"titulo": _clean_title(youtube_title(titulo, nome)), "descricao": yt_desc[:YT_DESC_MAX]},
         "tiktok": {"legenda": tiktok[:TIKTOK_MAX]},
     }
 

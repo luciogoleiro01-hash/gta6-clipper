@@ -155,10 +155,13 @@ def _render(clip: Path, meta: dict, words: list[W_], plano: dict) -> dict:
     # quando não há IA, e o tipo vem da fala (viral.classify), não do "KKKK" do chat (22/11).
     alternativas = viral.titles_for(None if ia_title else kind, nome)
     sug["titulos"] = list(dict.fromkeys(([ia_title] if ia_title else []) + alternativas))
-    pergunta = viral.question_from_post(str(cur_meta.get("post") or "")) if por_ia else ""
+    pergunta = (str(cur_meta.get("pergunta") or "").strip()
+                or viral.question_from_post(str(cur_meta.get("post") or ""))) if por_ia else ""
     textos = viral.post_texts(nome, PLATFORM_LABEL.get(meta.get("plataforma", ""), meta.get("plataforma", "")),
                               meta.get("origem", ""), None if ia_title and not pergunta else kind,
-                              sug["titulos"][0], pergunta=pergunta)
+                              sug["titulos"][0], pergunta=pergunta,
+                              contexto=str(cur_meta.get("contexto") or "") if por_ia else "",
+                              tags=cur_meta.get("tags") if por_ia else None)
     sug["descricao"] = textos["youtube"]
     sug["legenda_tiktok"] = textos["tiktok"]
     sug["hashtags"] = viral.hashtags(nome, "tiktok")
