@@ -6,7 +6,7 @@
 <title>GTA6 Clipper</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --noite:#0D0D10; --fundo2:#121216; --painel:#18181D; --painel2:#232329; --linha:#2C2C34;
@@ -272,18 +272,58 @@ td .tit{color:var(--suave);font-size:12px;display:block;max-width:520px;overflow
   .editor{grid-template-columns:1fr}
   .dois{grid-template-columns:1fr}
 }
+
+/* ===== visual Nodeflow (spec 016): grafite, bordas finas, rótulos de seção, ícones em ladrilho ===== */
+:root{
+  --noite:#0E0E10; --fundo2:#121214; --painel:#19191C; --painel2:#222226; --linha:#2A2A2F; --linha2:#34343A;
+  --texto:#F2F2F4; --suave:#A1A1AA; --fraco:#6E6E78; --foco:#3BA9F5;
+  --r1:8px; --r2:12px; --r3:16px;
+}
+body{font-family:"Inter","Archivo",system-ui,sans-serif;letter-spacing:-.005em}
+:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+h1{font-family:"Inter",sans-serif;font-stretch:100%;font-weight:700;font-size:24px;letter-spacing:-.02em}
+h2{font-weight:650;font-size:16px;letter-spacing:-.01em}
+.lateral{background:var(--fundo2);border-right:1px solid var(--linha);padding:16px 12px}
+.marca{display:flex;align-items:center;gap:10px;font-family:"Inter",sans-serif;font-stretch:100%;font-size:18px;font-weight:700;padding:2px 4px 18px}
+.marca .logo{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:#1F2A36;color:var(--foco)}
+.marca .logo svg{width:18px;height:18px}
+.secao-nav{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--fraco);padding:14px 10px 6px}
+.nav a{padding:8px 10px;border-radius:10px;font-weight:500;color:var(--suave)}
+.nav a.on{background:var(--painel2);color:var(--texto);font-weight:600}
+.nav a.on svg{color:var(--foco)}
+.lateral .rodape-nav{border-top:1px solid var(--linha);padding:14px 6px 2px;margin-top:auto}
+.topo{background:var(--noite);padding:12px 26px}
+.pilula{background:var(--painel);border:1px solid var(--linha)}
+.bloco,.cartao,.controle,.live,.registro,.clipe,.secao,.resumo,.criar .resumo{border:1px solid var(--linha);background:var(--painel)}
+.btn{border-radius:10px;font-weight:600;background:var(--painel2);border:1px solid var(--linha2)}
+.btn.btn-pri{border:0;background:linear-gradient(90deg,var(--magenta),var(--laranja));color:#1b0f22}
+.btn.btn-ok{border:0;background:var(--ok);color:#0c2a1e}
+.btn-perigo{background:none}
+.campo{background:var(--noite);border-color:var(--linha2);border-radius:10px}
+.campo:focus{border-color:var(--foco);outline:none;box-shadow:0 0 0 3px rgba(59,169,245,.18)}
+.seg{background:var(--noite);border:1px solid var(--linha2);border-radius:12px;padding:3px}
+.seg button{border-radius:9px;font-weight:500}
+.seg button.on{background:var(--painel2);color:var(--texto);font-weight:600;box-shadow:inset 0 0 0 1px var(--linha2)}
+.receita,.ajuste{background:var(--noite);border:1px solid var(--linha)}
+.receita:hover{border-color:var(--linha2);background:#151518}
+.est.on .tela,.receita.on{border-color:var(--foco)}
+.interr input:checked+i{background:var(--foco)}
+.plat{border-radius:6px;font-weight:600;padding:1px 6px}
 </style>
 </head>
 <body>
 <aside class="lateral">
-  <div class="marca">GTA6 <span>Clipper</span></div>
+  <div class="marca"><i class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 9.5v5l4-2.5z" fill="currentColor"/></svg></i>GTA6 <span>Clipper</span></div>
   <nav class="nav" id="nav" aria-label="Seções">
+    <span class="secao-nav">Criar</span>
     <a href="#inicio" data-p="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="txt">Início</span></a>
     <a href="#criar" data-p="criar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span class="txt">Criar</span></a>
     <a href="#ao-vivo" data-p="ao-vivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg><span class="txt">Ao vivo</span></a>
     <a href="#clipes" data-p="clipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span class="txt">Clipes</span><span class="cont" id="cont-clipes" hidden></span></a>
+    <span class="secao-nav">Publicar</span>
     <a href="#postar" data-p="postar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg><span class="txt">Postar</span><span class="cont" id="cont-postar" hidden></span></a>
     <a href="#lives" data-p="lives"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span class="txt">Lives em alta</span></a>
+    <span class="secao-nav">Configurar</span>
     <a href="#streamers" data-p="streamers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11h6M20 8v6"/></svg><span class="txt">Streamers</span></a>
     <a href="#visual" data-p="visual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.4-1.2-1.6-1.2-3 0-.9.7-1.4 1.7-1.4H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg><span class="txt">Visual do canal</span></a>
     <a href="#sistema" data-p="sistema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="txt">Sistema</span></a>
