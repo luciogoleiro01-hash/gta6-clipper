@@ -489,6 +489,14 @@ table.rec td{font-size:13px;vertical-align:top}table.rec td:first-child{width:28
 .selo.ok{background:var(--lima);color:#121212}.selo.parcial{background:#FFF1C2;color:#6B4A00}
 .selo.falta{background:#FFE1D0;color:#8A3A10}.selo.nao{background:var(--painel2);color:var(--suave)}
 .stat.laranja{color:#121212}
+
+/* barras de rolagem no tema */
+*{scrollbar-width:thin;scrollbar-color:var(--linha2) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--linha2);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:var(--fraco);background-clip:padding-box;border:2px solid transparent}
+::-webkit-scrollbar-button,::-webkit-scrollbar-corner{display:none;background:transparent}
 </style>
 </head>
 <body>
@@ -664,7 +672,7 @@ function cartaoEstilo(tipo,e,on){
   const mock=tipo==='legenda'?mockLegenda(e):`<span style="${GANCHO_MOCK[e.id]||''};font-size:13px">OLHA O QUE ELE FEZ</span>`;
   return `<button class="est ${on?'on':''}" data-tipo="${tipo}" data-id="${e.id}" aria-pressed="${on}" title="${esc(e.desc)}"
     onmouseenter="previaOn(this)" onmouseleave="previaOff(this)" onfocus="previaOn(this)" onblur="previaOff(this)" onclick="escolherEstilo('${tipo}','${e.id}')">
-    <span class="tela"><span class="mock">${mock}</span><video muted loop playsinline preload="none"></video><span class="gerar">gerando prévia…</span></span>
+    <span class="tela"><span class="mock">${mock}</span><video disablepictureinpicture controlslist="nodownload noplaybackrate" muted loop playsinline preload="none"></video><span class="gerar">gerando prévia…</span></span>
     <b>${esc(e.nome)}</b><small>${esc(e.desc)}</small></button>`;
 }
 function previaOn(el){
@@ -855,7 +863,7 @@ function detalheClipe(c){
   return `<div class="modal-fundo" onclick="if(event.target===this){S.det=null;vClipes()}"><article class="modal" role="dialog" aria-label="${esc(titulo(c))}">
     <div class="nav-m"><button aria-label="Corte anterior" onclick="irClipe(-1)">↑</button><button aria-label="Próximo corte" onclick="irClipe(1)">↓</button>
       <button aria-label="Favoritar" onclick="favoritar('${esc(c.id)}')">${favs().includes(c.id)?'♥':'♡'}</button><button aria-label="Fechar" onclick="S.det=null;vClipes()">×</button></div>
-    <div class="vid">${pronto?`<video src="/media/${encodeURI(c.id)}?tipo=principal&r=${c.render_s||0}" controls autoplay preload="auto" poster="/thumb/${encodeURI(c.id)}?r=${c.render_s||0}"></video>`
+    <div class="vid">${pronto?`<video disablepictureinpicture controlslist="nodownload noplaybackrate" src="/media/${encodeURI(c.id)}?tipo=principal&r=${c.render_s||0}" controls autoplay preload="auto" poster="/thumb/${encodeURI(c.id)}?r=${c.render_s||0}"></video>`
       :`<div class="gerando" style="background-image:url('/thumb/${encodeURI(c.id)}')"><b>${c.estado==='erro'?'O vídeo falhou':'Gerando vídeo…'}</b></div>`}</div>
     <div class="info">
       ${n!=null?`<div class="placar"><span class="dot">${n}</span><span>/100</span></div>
@@ -1014,7 +1022,7 @@ function vEditor(){
   <div class="editor">
     <div class="palco">
       ${pronto&&vs.length>1?`<div class="versoes">${vs.map(x=>`<button class="${x.nome===v?'on':''}" onclick="S.versao['${esc(c.id)}']='${x.nome}';vEditor()">${esc(x.rotulo)}</button>`).join('')}</div>`:''}
-      ${pronto?`<div class="player"><video id="video" src="/media/${encodeURI(c.id)}?tipo=${v}&r=${c.render_s||0}" controls preload="metadata"></video></div>`
+      ${pronto?`<div class="player"><video disablepictureinpicture controlslist="nodownload noplaybackrate" id="video" src="/media/${encodeURI(c.id)}?tipo=${v}&r=${c.render_s||0}" controls preload="metadata"></video></div>`
         :`<div class="player" style="display:grid;place-items:center;color:var(--suave);padding:20px;text-align:center">${c.estado==='erro'?'O vídeo falhou. Mude algo em Ajustes e refaça.':'Refazendo o vídeo… esta tela atualiza sozinha.'}</div>`}
       ${pronto?`<div class="acao"><label class="rot" for="titulo">Título do post</label>
         <select class="campo" id="sugestoes" onchange="$('#titulo').value=this.value;S.tituloPost[S.edit]=this.value">${tit.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
@@ -1172,7 +1180,7 @@ async function vPostar(){
       <li>Capa: no TikTok, clique em <b>Editar capa → Carregar</b> e escolha a capa baixada aqui. No YouTube, use a capa em <b>Miniatura</b>, se a página oferecer; em Shorts essa opção às vezes só aparece no app do celular.</li>
       <li>Publique por lá e volte aqui em <b>Marcar como postado</b>.</li></ol></div>
     ${lista.length?lista.map(c=>`<article class="post">
-      <div class="vid"><video src="/media/${encodeURI(c.id)}?tipo=principal" controls preload="none" poster="/thumb/${encodeURI(c.id)}"></video></div>
+      <div class="vid"><video disablepictureinpicture controlslist="nodownload noplaybackrate" src="/media/${encodeURI(c.id)}?tipo=principal" controls preload="none" poster="/thumb/${encodeURI(c.id)}"></video></div>
       ${rede(c,'youtube')}${rede(c,'tiktok')}
       <div style="grid-column:1/-1;display:flex;justify-content:flex-end;margin-top:-8px"><button class="btn btn-perigo btn-peq" onclick="removerPostar('${esc(c.id)}')">${icone.lixo} Não vou postar: excluir</button></div>
       <p class="dica" style="grid-column:1/-1;margin:-6px 0 0">${esc(c.streamer)}${c.decidido_ms?`, aprovado às ${horaC(c.decidido_ms)}`:''}${c.arquivo_existe?'':' · o arquivo aprovado não foi encontrado em data/aprovados'}${seloNuvem(c)}</p>
