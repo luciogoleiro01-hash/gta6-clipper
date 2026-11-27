@@ -249,19 +249,35 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
 
         loop.set_exception_handler(handler)
 
+    cache: dict[Path, tuple[float, float, dict]] = {}   # 26/11: o painel relia centenas de fichas a cada 3 s
+
     def all_clips() -> list[dict]:
         out = []
+        vistos = set()
         for meta_file in clips_dir.rglob("*.json"):
             if meta_file.name.endswith((".tmp",)) or meta_file.stem.endswith("_vertical"):
                 continue
             mp4 = meta_file.with_suffix(".mp4")
-            if not mp4.exists():
-                continue
-            m = read_meta(mp4)
-            m["id"] = str(mp4.relative_to(clips_dir).with_suffix("").as_posix())
-            m["_mtime"] = mp4.stat().st_mtime
+            try:
+                mt_mp4, mt_meta = mp4.stat().st_mtime, meta_file.stat().st_mtime
+            except OSError:
+                continue                      # descartado: o vídeo já foi apagado
+            vistos.add(meta_file)
+            hit = cache.get(meta_file)
+            if hit and hit[0] == mt_meta and hit[1] == mt_mp4:
+                m = dict(hit[2])
+            else:
+                m = read_meta(mp4)
+                m["id"] = str(mp4.relative_to(clips_dir).with_suffix("").as_posix())
+                m["_mtime"] = mt_mp4
+                cache[meta_file] = (mt_meta, mt_mp4, m)
+                m = dict(m)
             out.append(m)
+        for k in set(cache) - vistos:
+            cache.pop(k, None)
         return sorted(out, key=lambda m: m["_mtime"], reverse=True)
+
+    PESADOS = ("chat", "palavras", "sinais")      # a lista da tela não usa; o editor pede o corte inteiro
 
     def find(clip_id: str) -> Path:
         mp4 = (clips_dir / f"{clip_id}.mp4").resolve()
@@ -276,7 +292,7 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
             clips = [c for c in clips if not c.get("decisao")]
             # prontos primeiro, pela nota de viralidade; depois os que ainda estão sendo feitos
             clips.sort(key=lambda c: (c.get("estado") != "pronto", -(c.get("nota_viral") or 0), -c["_mtime"]))
-        return clips
+        return [{k: v for k, v in c.items() if k not in PESADOS} for c in clips]
 
     @app.get("/media/{clip_id:path}")
     def media(clip_id: str, tipo: str = "vertical") -> FileResponse:

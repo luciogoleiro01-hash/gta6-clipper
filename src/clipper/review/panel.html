@@ -523,6 +523,72 @@ table.rec td{font-size:13px;vertical-align:top}table.rec td:first-child{width:28
   .clipe{grid-template-columns:1fr}.controle{grid-template-columns:1fr}
   table.rec td:nth-child(3),table.rec th:nth-child(3){display:none}
 }
+
+/* ===== modo escuro = OpusClip (26/11: "mais fiel ao Opus") ===== */
+[data-tema=escuro]{
+  --noite:#121212; --fundo2:#121212; --painel:#1C1C1C; --painel2:#262626; --linha:#2A2A2A; --linha2:#333333;
+  --texto:#F5F5F5; --suave:#A3A3A3; --fraco:#6B6B6B; --limaesc:#B9F23A; --lima:#F5F5F5; --lima2:#E5E5E5; --preto:#F5F5F5;
+}
+[data-tema=escuro] body{background:#121212;font-family:"Inter",system-ui,sans-serif}
+[data-tema=escuro] .lateral{background:#121212;border-right:0}
+[data-tema=escuro] .marca .logo{background:#F5F5F5;color:#121212}
+[data-tema=escuro] .secao-nav{text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:#8A8A8A;padding:16px 10px 6px}
+[data-tema=escuro] .nav a{border-radius:10px;padding:9px 12px;color:#E5E5E5;font-weight:500}
+[data-tema=escuro] .nav a:hover{background:#1E1E1E}
+[data-tema=escuro] .nav a.on{background:#262626;color:#fff}
+[data-tema=escuro] .nav a.on svg{color:#fff}
+[data-tema=escuro] .nav .cont,[data-tema=escuro] .nav a.on .cont{background:#E5484D;color:#fff}
+[data-tema=escuro] .btn{background:#262626;border:0;color:#F5F5F5;border-radius:10px}
+[data-tema=escuro] .btn:hover{background:#303030}
+[data-tema=escuro] .btn.btn-pri{background:#fff;color:#121212;border-radius:10px}
+[data-tema=escuro] .btn.btn-pri:hover{background:#E8E8E8}
+[data-tema=escuro] .btn.btn-ok{background:#fff;color:#121212}
+[data-tema=escuro] .btn-perigo{background:transparent;border:1px solid #333}
+[data-tema=escuro] .bloco,[data-tema=escuro] .cartao,[data-tema=escuro] .controle,[data-tema=escuro] .live,[data-tema=escuro] .registro,
+[data-tema=escuro] .clipe,[data-tema=escuro] .secao,[data-tema=escuro] .resumo{background:#1C1C1C;border:0;border-radius:16px;box-shadow:none}
+[data-tema=escuro] .seg,[data-tema=escuro] .hero .abas{background:transparent;border:0}
+[data-tema=escuro] .seg{background:#1C1C1C;border-radius:10px}
+[data-tema=escuro] .seg button.on{background:#333;color:#fff}
+[data-tema=escuro] .campo{background:#1C1C1C;border:1px solid #2E2E2E;border-radius:10px}
+[data-tema=escuro] .chip{background:transparent;border:1px solid #2E2E2E;color:#D4D4D4;border-radius:99px}
+[data-tema=escuro] .chip i{display:none}
+[data-tema=escuro] .chip:hover{background:#1E1E1E;border-color:#3A3A3A}
+[data-tema=escuro] .barra-cl .chip.on{background:#fff;color:#121212;border-color:#fff}
+[data-tema=escuro] .hero{background:transparent;border:0;box-shadow:none;padding:0}
+[data-tema=escuro] .hero .abas{padding:0;gap:0}
+[data-tema=escuro] .hero .abas button{border-radius:14px 14px 0 0;padding:12px 20px;color:#A3A3A3}
+[data-tema=escuro] .hero .abas button.on{background:#1C1C1C;color:#fff}
+[data-tema=escuro] .hero .caixa{background:#1C1C1C;border:0;border-radius:0 16px 16px 16px;padding:16px}
+[data-tema=escuro] .hero .caixa input,[data-tema=escuro] .hero .caixa .txt{background:#121212;border:1px solid #2E2E2E;border-radius:12px;padding:14px}
+[data-tema=escuro] .hero .sob{background:#1C1C1C;border-radius:0 0 16px 16px;margin-top:-8px;padding:4px 16px 14px}
+[data-tema=escuro] .nota-cl,[data-tema=escuro] .placar .dot,[data-tema=escuro] .letras b{font-family:"Inter",sans-serif;font-weight:800;color:#B9F23A}
+[data-tema=escuro] .card-cl .capa{border-radius:14px;box-shadow:none}
+[data-tema=escuro] .card-cl h3{font-size:15px}
+[data-tema=escuro] .ic{background:transparent;border:0;color:#D4D4D4}
+[data-tema=escuro] .modal{background:#1C1C1C;border-radius:16px}
+[data-tema=escuro] .modal-fundo{background:rgba(0,0,0,.75);backdrop-filter:none}
+[data-tema=escuro] .fala{background:#262626;color:#E5E5E5;font-family:"Inter",sans-serif;font-style:normal;font-size:14px}
+[data-tema=escuro] .stat,[data-tema=escuro] .stat.lima,[data-tema=escuro] .stat.laranja,[data-tema=escuro] .stat.escuro{background:#1C1C1C;border:0;color:#F5F5F5}
+[data-tema=escuro] .stat .dot{font-family:"Inter",sans-serif;font-weight:800;color:#fff}
+[data-tema=escuro] .stat.lima .dot{color:#B9F23A}
+[data-tema=escuro] .stat p,[data-tema=escuro] .stat.lima p{color:#A3A3A3}
+[data-tema=escuro] .pill-l{background:#B9F23A;color:#121212}
+[data-tema=escuro] .selo.ok{background:#B9F23A;color:#121212}
+[data-tema=escuro] .interr input:checked+i{background:#B9F23A}
+[data-tema=escuro] #toast{background:#fff;color:#121212}
+[data-tema=escuro] input[type=range]{accent-color:#fff!important}
+[data-tema=escuro] .pilula{background:#1C1C1C;border:0}
+[data-tema=escuro] .tema{background:#1C1C1C;border:0}
+/* cortes recentes (Projetos recentes do Opus) */
+.recentes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.rec-card{text-decoration:none;color:inherit}
+.rec-card .img{position:relative;aspect-ratio:16/9;border-radius:14px;background:#262626 center/cover no-repeat;overflow:hidden}
+.rec-card .img b{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;border-radius:8px;padding:3px 8px}
+.rec-card .img .nt{left:auto;right:8px;color:#B9F23A;font-weight:800}
+.rec-card h4{margin:8px 0 2px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-card p{margin:0;color:var(--suave);font-size:12px}
+.sec-t{display:flex;align-items:center;gap:12px;margin:34px 0 12px}.sec-t h2{margin:0;font-size:16px;color:var(--suave);font-weight:600}
+.sec-t a{font-size:13px;color:var(--texto);text-decoration:none;font-weight:600}
 </style>
 </head>
 <body>
@@ -533,7 +599,7 @@ table.rec td{font-size:13px;vertical-align:top}table.rec td:first-child{width:28
     <a href="#inicio" data-p="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="txt">Início</span></a>
     <a href="#criar" data-p="criar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span class="txt">Criar</span></a>
     <a href="#ao-vivo" data-p="ao-vivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg><span class="txt">Ao vivo</span></a>
-    <a href="#clipes" data-p="clipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span class="txt">Clipes</span><span class="cont" id="cont-clipes" hidden></span></a>
+    <a href="#clipes" data-p="clipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span class="txt">Meus clipes</span><span class="cont" id="cont-clipes" hidden></span></a>
     <span class="secao-nav">Publicar</span>
     <a href="#postar" data-p="postar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg><span class="txt">Postar</span><span class="cont" id="cont-postar" hidden></span></a>
     <a href="#lives" data-p="lives"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span class="txt">Lives em alta</span></a>
@@ -560,7 +626,7 @@ const LUA='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 function aplicarTema(t){document.documentElement.dataset.tema=t;const b=document.getElementById('tema');if(b)b.innerHTML=t==='escuro'?SOL:LUA}
 function trocarTema(){const t=document.documentElement.dataset.tema==='escuro'?'claro':'escuro';try{localStorage.setItem('tema',t)}catch(e){}aplicarTema(t)}
 (()=>{let t=null;try{t=localStorage.getItem('tema')}catch(e){}
-  aplicarTema(t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'escuro':'claro'))})();
+  aplicarTema(t||'escuro')})();
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -637,29 +703,27 @@ function vInicio(){
          <input type="checkbox" id="qj" checked hidden><button class="btn btn-pri" onclick="ligar()">Obter cortes em 1 clique</button>`
       :`<span class="txt">${S.modo==='brasil'?`Os ${S.maxLives||3} mais assistidos ${S.onde==='brasil'?'do Brasil':'do mundo'} em GTA VI, agora`:'Os mais assistidos da sua lista de streamers'}</span>
          <button class="btn btn-pri" onclick="ligar()">Obter cortes em 1 clique</button>`;
+  const rec=S.clips.slice(0,8);
   $('#view').innerHTML=`
-  <div><h1 class="saud">${saud}, <em>clipador</em></h1>
-    <div class="data-pill">${esc(dataTxt)} · <b>${st.ligado?`● ao vivo, ${lives.length} ${lives.length===1?'live':'lives'}`:'ao vivo desligado'}</b></div></div>
-  <section class="hero" aria-label="Começar a cortar">
+  <section class="hero" aria-label="Começar a cortar" style="margin-top:40px">
     <div class="abas" role="tablist">${abas.map(([m,n])=>`<button role="tab" aria-selected="${S.modo===m}" class="${S.modo===m?'on':''}" ${st.ligado?'disabled':''} onclick="S.modo='${m}';vInicio()">${n}</button>`).join('')}
-      ${S.modo==='brasil'&&!st.ligado?`<span style="margin-left:auto" class="seg"><button class="${S.onde!=='brasil'?'on':''}" onclick="S.onde='mundo';vInicio()">Mundo</button><button class="${S.onde==='brasil'?'on':''}" onclick="S.onde='brasil';vInicio()">Brasil</button></span>`:''}</div>
+      ${S.modo==='brasil'&&!st.ligado?`<span style="margin-left:auto;align-self:center" class="seg"><button class="${S.onde!=='brasil'?'on':''}" onclick="S.onde='mundo';vInicio()">Mundo</button><button class="${S.onde==='brasil'?'on':''}" onclick="S.onde='brasil';vInicio()">Brasil</button></span>`:''}</div>
     <div class="caixa">${caixa}</div>
     <div class="sob"><span>Lives ao mesmo tempo: <b>${S.maxLives||3}</b></span><span>Nota mínima: <b>${(S.limiar||0.4).toFixed(2)}</b></span><a href="#criar">Ajustar o visual →</a></div>
   </section>
-  <nav class="chips" aria-label="Receitas e ferramentas">
-    ${[['Legendas','criar'],['Gancho automático','criar'],['Receitas prontas','criar'],['Zoom no rosto','criar'],['Chat na tela','criar'],['Limpeza de fala','criar'],['Tradução da legenda','criar'],['Lives em alta','lives'],['Nuvem (MEGA)','sistema']]
+  <nav class="chips" aria-label="Receitas e ferramentas" style="margin-top:22px">
+    ${[['Crie clipes de streams de jogos','criar'],['Legendas','criar'],['Gancho automático','criar'],['Zoom no rosto','criar'],['Chat na tela','criar'],['Limpar gravação','criar'],['Traduzir legenda','criar'],['Ver todas as Receitas →','criar']]
       .map(([n,h])=>`<a class="chip" href="#${h}"><i></i>${n}</a>`).join('')}
   </nav>
-  <div class="stats">
-    <a class="stat lima" href="#clipes" style="text-decoration:none;color:inherit"><h3>Para revisar</h3><span class="dot">${c.prontos??0}</span><p>${c.prontos?'<span class="pill-l" style="background:#121212;color:#D4F53C">revisar agora →</span>':'nenhum corte esperando'}</p></a>
-    <div class="stat"><h3>Gerando vídeo</h3><span class="dot">${c.gerando??0}</span><p>legenda, gancho e capa</p></div>
-    <div class="stat"><h3>Aprovados hoje</h3><span class="dot">${c.aprovados_hoje??0}</span><p>prontos em Postar</p></div>
-    <div class="stat escuro"><h3>No ar agora</h3><span class="dot">${st.ligado?lives.length:0}</span><p>${st.ligado?'gravando e cortando nos picos':'ligue acima para começar'}</p></div>
-  </div>
+  <div class="sec-t"><h2>Cortes recentes</h2><a href="#clipes">Ver todos ›</a><span class="dica" style="margin:0 0 0 auto">${c.prontos??0} para revisar · ${c.gerando??0} gerando · ${c.aprovados_hoje??0} aprovados hoje</span></div>
+  ${rec.length?`<div class="recentes">${rec.map(x=>`<a class="rec-card" href="#clipes" onclick="S.det='${esc(x.id)}'">
+      <div class="img" style="background-image:url('/thumb/${encodeURI(x.id)}?r=${x.render_s||0}')">${x.estado==='pronto'?`<b class="nt">${x.nota_viral??''}</b>`:`<b>${x.estado==='erro'?'Falhou':'Gerando…'}</b>`}</div>
+      <h4>${esc(titulo(x))}</h4><p>${esc((x.streamer||'').replace(/ \(.*\)$/,''))} · ${mmss(duracao(x))}</p></a>`).join('')}</div>`
+    :'<div class="vazio">Nenhum corte ainda. Clique em “Obter cortes em 1 clique”.</div>'}
+  <div class="sec-t"><h2>${st.ligado?`Gravando agora (${lives.length})`:'Lives em alta'}</h2><a href="#${st.ligado?'ao-vivo':'lives'}">Ver tudo ›</a></div>
   <div class="duas">
-    <section class="bloco"><div class="t2"><span class="ponto" style="background:var(--lima2)"></span><h2>Lives em alta</h2><span class="n">${top.length}</span><a href="#lives">Ver todas →</a></div>
-      ${top.length?top.map(s=>`<div class="minilive">${plat(s.platform)}<span class="nome">${esc(s.display_name)}</span><span class="num">${fmtN(s.viewers)}</span></div>`).join('')
-      :'<p class="dica">Carregando… ou abra Lives em alta para atualizar.</p>'}</section>
+    <section class="bloco">${st.ligado?(lives.length?lives.map(l=>`<div class="minilive">${plat(l.plataforma)}<span class="nome">${esc(l.label.replace(/ \(.*\)$/,''))}</span><span class="num">${l.aquecendo_s>0?`aquecendo ${l.aquecendo_s} s`:`nota ${(l.nota||0).toFixed(2)}`}</span></div>`).join(''):'<p class="dica">Procurando lives…</p>')
+      :(top.length?top.map(s=>`<div class="minilive">${plat(s.platform)}<span class="nome">${esc(s.display_name)}</span><span class="num">${fmtN(s.viewers)}</span></div>`).join(''):'<p class="dica">Carregando… ou abra Lives em alta para atualizar.</p>')}</section>
     <section class="bloco escuro"><div class="t2"><h2>Últimos eventos</h2></div>${logLista(8)}</section>
   </div>`;
 }
