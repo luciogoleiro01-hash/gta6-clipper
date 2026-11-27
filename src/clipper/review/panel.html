@@ -589,6 +589,42 @@ table.rec td{font-size:13px;vertical-align:top}table.rec td:first-child{width:28
 .rec-card p{margin:0;color:var(--suave);font-size:12px}
 .sec-t{display:flex;align-items:center;gap:12px;margin:34px 0 12px}.sec-t h2{margin:0;font-size:16px;color:var(--suave);font-weight:600}
 .sec-t a{font-size:13px;color:var(--texto);text-decoration:none;font-weight:600}
+
+/* ===== movimento (26/11): transições entre telas, botões, cartões e janelas ===== */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--rapido:.16s;--medio:.28s}
+#view.entrando>*{animation:sobe var(--medio) var(--ease) both}
+#view.entrando>*:nth-child(2){animation-delay:.03s}#view.entrando>*:nth-child(3){animation-delay:.06s}
+#view.entrando>*:nth-child(4){animation-delay:.09s}#view.entrando>*:nth-child(n+5){animation-delay:.12s}
+@keyframes sobe{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes aparece{from{opacity:0}to{opacity:1}}
+@keyframes zoom{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+.btn,.chip,.ic,.tema,.seg button,.hero .abas button,.nav a,.receita,.est .tela,.ajuste,.interr i,.interr i::after,.campo,.busca,.url-site{
+  transition:background-color var(--rapido) var(--ease),color var(--rapido) var(--ease),border-color var(--rapido) var(--ease),
+  box-shadow var(--rapido) var(--ease),transform var(--rapido) var(--ease),opacity var(--rapido) var(--ease)}
+.btn:active,.chip:active,.ic:active,.tema:active,.seg button:active,.nav a:active{transform:scale(.96)}
+.btn:not(:disabled):hover{transform:translateY(-1px)}
+.btn.btn-pri:not(:disabled):hover{box-shadow:0 6px 18px -8px rgba(185,242,58,.55)}
+[data-tema=escuro] .btn.btn-pri:not(:disabled):hover{box-shadow:0 6px 18px -8px rgba(255,255,255,.35)}
+.nav a svg{transition:transform var(--rapido) var(--ease)}.nav a:hover svg{transform:translateX(2px)}
+.card-cl,.rec-card,.receita,.stat,.est{transition:transform var(--medio) var(--ease)}
+.card-cl:hover,.rec-card:hover{transform:translateY(-3px)}
+.card-cl .capa,.rec-card .img{transition:box-shadow var(--medio) var(--ease),filter var(--medio) var(--ease)}
+.card-cl:hover .capa,.rec-card:hover .img{box-shadow:0 16px 30px -18px rgba(0,0,0,.7);filter:brightness(1.06)}
+.receita:hover,.stat:hover{transform:translateY(-2px)}
+.modal-fundo{animation:aparece .2s var(--ease) both}
+.modal{animation:zoom .26s var(--ease) both}
+#toast{display:block!important;opacity:0;transform:translateY(12px);pointer-events:none;z-index:60;
+  transition:opacity .2s var(--ease),transform .2s var(--ease)}
+#toast.mostra{opacity:1;transform:none}
+.pilula .ponto{transition:background-color .3s}
+.pilula.ligado .ponto{animation:pulsa 1.6s ease-in-out infinite}
+@keyframes pulsa{0%,100%{box-shadow:0 0 0 0 rgba(255,77,94,.45)}50%{box-shadow:0 0 0 6px rgba(255,77,94,0)}}
+.card-cl .estado,.rec-card .img b:not(.nt){animation:respira 1.4s ease-in-out infinite}
+@keyframes respira{50%{opacity:.55}}
+.medidor i{transition:width .6s var(--ease)}
+.dim .b i,.letras div{transition:width .6s var(--ease),transform var(--rapido) var(--ease)}
+@media (prefers-reduced-motion:reduce){#view.entrando>*,.modal,.modal-fundo,.pilula.ligado .ponto,.card-cl .estado{animation:none!important}
+  #toast{transition:none}}
 </style>
 </head>
 <body>
@@ -655,7 +691,7 @@ async function api(url,opt){
 }
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const put=(u,b)=>api(u,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
-function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2600)}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('mostra');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('mostra'),2600)}
 
 /* estado */
 const S={tituloPost:{},rascunho:{},status:null,clips:[],log:[],logSeq:0,ranking:null,vigia:null,marca:null,sistema:null,edit:null,
@@ -685,7 +721,9 @@ function render(){
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p||(p==='editor'&&a.dataset.p==='clipes')));
   ({inicio:vInicio,criar:vCriar,'ao-vivo':vAoVivo,clipes:vClipes,editor:vEditor,postar:vPostar,lives:vLives,streamers:vStreamers,recursos:vRecursos,visual:vVisual,sistema:vSistema}[p]||vInicio)();
 }
-window.addEventListener('hashchange',()=>{S.edit=null;render()});
+function animarTela(){const v=$('#view');v.classList.remove('entrando');void v.offsetWidth;v.classList.add('entrando');
+  clearTimeout(v._a);v._a=setTimeout(()=>v.classList.remove('entrando'),600);$('.conteudo')&&($('.conteudo').scrollTop=0)}
+window.addEventListener('hashchange',()=>{S.edit=null;render();animarTela()});
 
 /* ---------- Início ---------- */
 function vInicio(){
