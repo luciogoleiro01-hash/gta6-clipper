@@ -471,6 +471,24 @@ a.btn{text-decoration:none}
 [data-tema=escuro] input[type=range]{accent-color:var(--lima)!important}
 .tema{width:36px;height:36px;border-radius:50%;border:1px solid var(--linha2);background:var(--painel);display:grid;place-items:center;color:var(--texto)}
 .tema svg{width:17px;height:17px}
+
+.barra-cl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+.busca{display:flex;align-items:center;gap:8px;background:var(--painel);border:1px solid var(--linha2);border-radius:99px;padding:8px 14px;min-width:320px;flex:1;max-width:460px}
+.busca svg{width:16px;height:16px;color:var(--fraco)}.busca input{border:0;background:none;outline:none;flex:1;color:var(--texto)}
+.barra-cl .chip{cursor:pointer}.barra-cl .chip.on{background:var(--preto);color:var(--noite);border-color:var(--preto)}
+.barra-cl .ordem{width:auto;margin-left:auto;border-radius:99px}
+.ic.fav{color:#E5484D;border-color:#F3B4B6}
+.letras{display:flex;gap:10px;margin:10px 0 4px}
+.letras div{background:var(--painel2);border-radius:14px;padding:8px 10px;text-align:center;min-width:64px}
+.letras b{display:block;font-family:"Doto",monospace;font-weight:900;font-size:24px;color:var(--limaesc)}.letras span{font-size:11px;color:var(--suave)}
+.nav-m{position:absolute;top:10px;right:12px;display:flex;gap:6px}
+.nav-m button{border:0;background:var(--painel2);width:34px;height:34px;border-radius:50%;font-size:16px;color:var(--texto)}
+
+table.rec td{font-size:13px;vertical-align:top}table.rec td:first-child{width:28%}table.rec td:nth-child(2){width:130px}
+.selo{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.selo.ok{background:var(--lima);color:#121212}.selo.parcial{background:#FFF1C2;color:#6B4A00}
+.selo.falta{background:#FFE1D0;color:#8A3A10}.selo.nao{background:var(--painel2);color:var(--suave)}
+.stat.laranja{color:#121212}
 </style>
 </head>
 <body>
@@ -488,6 +506,7 @@ a.btn{text-decoration:none}
     <span class="secao-nav">Configurar</span>
     <a href="#streamers" data-p="streamers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11h6M20 8v6"/></svg><span class="txt">Streamers</span></a>
     <a href="#visual" data-p="visual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.4-1.2-1.6-1.2-3 0-.9.7-1.4 1.7-1.4H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg><span class="txt">Visual do canal</span></a>
+    <a href="#recursos" data-p="recursos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="txt">Recursos</span></a>
     <a href="#sistema" data-p="sistema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="txt">Sistema</span></a>
   </nav>
   <div class="rodape-nav">Roda só neste computador. Nada é postado sem você aprovar.</div>
@@ -564,7 +583,7 @@ async function carregarClips(){ try{S.clips=await api('/api/clips')}catch(e){} }
 function render(){
   const p=pagina();
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p||(p==='editor'&&a.dataset.p==='clipes')));
-  ({inicio:vInicio,criar:vCriar,'ao-vivo':vAoVivo,clipes:vClipes,editor:vEditor,postar:vPostar,lives:vLives,streamers:vStreamers,visual:vVisual,sistema:vSistema}[p]||vInicio)();
+  ({inicio:vInicio,criar:vCriar,'ao-vivo':vAoVivo,clipes:vClipes,editor:vEditor,postar:vPostar,lives:vLives,streamers:vStreamers,recursos:vRecursos,visual:vVisual,sistema:vSistema}[p]||vInicio)();
 }
 window.addEventListener('hashchange',()=>{S.edit=null;render()});
 
@@ -834,12 +853,13 @@ const duracao=c=>{const p=c.plano;return p&&p.fim!=null?p.fim-p.inicio:(c.duraca
 function detalheClipe(c){
   const pronto=c.estado==='pronto', cur=c.curadoria||{}, n=c.nota_viral, notas=cur.notas||{}, vs=c.versoes||[];
   return `<div class="modal-fundo" onclick="if(event.target===this){S.det=null;vClipes()}"><article class="modal" role="dialog" aria-label="${esc(titulo(c))}">
-    <button class="fechar" aria-label="Fechar" onclick="S.det=null;vClipes()">×</button>
+    <div class="nav-m"><button aria-label="Corte anterior" onclick="irClipe(-1)">↑</button><button aria-label="Próximo corte" onclick="irClipe(1)">↓</button>
+      <button aria-label="Favoritar" onclick="favoritar('${esc(c.id)}')">${favs().includes(c.id)?'♥':'♡'}</button><button aria-label="Fechar" onclick="S.det=null;vClipes()">×</button></div>
     <div class="vid">${pronto?`<video src="/media/${encodeURI(c.id)}?tipo=principal&r=${c.render_s||0}" controls autoplay preload="auto" poster="/thumb/${encodeURI(c.id)}?r=${c.render_s||0}"></video>`
       :`<div class="gerando" style="background-image:url('/thumb/${encodeURI(c.id)}')"><b>${c.estado==='erro'?'O vídeo falhou':'Gerando vídeo…'}</b></div>`}</div>
     <div class="info">
       ${n!=null?`<div class="placar"><span class="dot">${n}</span><span>/100</span></div>
-        <div class="dims">${Object.keys(NOMES).filter(k=>notas[k]!=null).map(k=>`<div class="dim"><div class="t"><span>${NOMES[k]}</span><b>${notas[k]}/25</b></div><div class="b"><i style="width:${notas[k]*4}%"></i></div></div>`).join('')}</div>`:''}
+        <div class="letras">${Object.keys(NOMES).filter(k=>notas[k]!=null).map(k=>`<div><b>${letra(notas[k])}</b><span>${NOMES[k]}</span></div>`).join('')}</div>`:''}
       <h3>${esc(titulo(c))}</h3>
       <p class="meta">${esc(c.streamer)}${c.inicio_ms?` · ${hora(c.inicio_ms)}`:''} · ${mmss(duracao(c))}${cur.tipo_gancho?' · gancho de '+esc(cur.tipo_gancho):''}</p>
       ${c.transcricao?`<blockquote class="fala">“${esc(c.transcricao)}”</blockquote>`:''}
@@ -853,20 +873,47 @@ function detalheClipe(c){
       <button class="btn btn-perigo" onclick="descartar('${esc(c.id)}')">${icone.lixo}Descartar</button>
     </div></article></div>`;
 }
+function letra(n){return n>=23?'A+':n>=21?'A':n>=19?'A-':n>=17?'B+':n>=15?'B':n>=13?'B-':n>=10?'C':'D'}
+function favs(){try{return JSON.parse(localStorage.getItem('favs')||'[]')}catch(e){return[]}}
+function favoritar(id,ev){if(ev)ev.stopPropagation();const f=new Set(favs());f.has(id)?f.delete(id):f.add(id);
+  try{localStorage.setItem('favs',JSON.stringify([...f]))}catch(e){}vClipes()}
+function clipesFiltrados(){
+  const q=(S.busca||'').toLowerCase().trim(), fv=new Set(favs()), F=S.filtro||{};
+  let cs=S.clips.filter(c=>{
+    if(q&&!(`${titulo(c)} ${c.transcricao||''} ${c.streamer||''}`.toLowerCase().includes(q)))return false;
+    if(F.fav&&!fv.has(c.id))return false;
+    if(F.prontos&&c.estado!=='pronto')return false;
+    const d=duracao(c); if(F.dur==='curto'&&d>30)return false; if(F.dur==='medio'&&(d<=30||d>60))return false; if(F.dur==='longo'&&d<=60)return false;
+    return true});
+  if(S.ordem==='recente')cs=[...cs].sort((a,b)=>(b.inicio_ms||0)-(a.inicio_ms||0));
+  else if(S.ordem==='curto')cs=[...cs].sort((a,b)=>duracao(a)-duracao(b));
+  return cs;
+}
+function irClipe(d){const cs=clipesFiltrados(),i=cs.findIndex(c=>c.id===S.det),n=cs[i+d];if(n){S.det=n.id;vClipes()}}
+document.addEventListener('keydown',e=>{if(!S.det||pagina()!=='clipes')return;if(e.key==='Escape'){S.det=null;vClipes()}else if(e.key==='ArrowDown'){e.preventDefault();irClipe(1)}else if(e.key==='ArrowUp'){e.preventDefault();irClipe(-1)}});
 function vClipes(){
-  const cs=S.clips;
+  if(document.activeElement&&document.activeElement.id==='busca-cl'&&$('.grade-cl,.vazio'))return;
+  const cs=clipesFiltrados(), fv=new Set(favs()), F=S.filtro||{};
   const grade=cs.length?`<div class="grade-cl">${cs.map(c=>{
     const pronto=c.estado==='pronto', n=c.nota_viral;
     return `<article class="card-cl" id="clip-${esc(c.id)}">
       <button class="capa" onclick="S.det='${esc(c.id)}';vClipes()" aria-label="Abrir ${esc(titulo(c))}" style="background-image:url('/thumb/${encodeURI(c.id)}?r=${c.render_s||0}')">
         ${pronto?'':`<b class="estado">${c.estado==='erro'?'Falhou':'Gerando…'}</b>`}<span class="dur">${mmss(duracao(c))}</span></button>
       <div class="lin"><span class="dot nota-cl">${n??'–'}</span>
+        <button class="ic ${fv.has(c.id)?'fav':''}" title="Favoritar" aria-label="Favoritar" aria-pressed="${fv.has(c.id)}" onclick="favoritar('${esc(c.id)}',event)">${fv.has(c.id)?'♥':'♡'}</button>
         <button class="ic" title="Aprovar" aria-label="Aprovar" ${pronto?'':'disabled'} onclick="aprovar('${esc(c.id)}','principal')">${icone.ok}</button>
         ${pronto?`<a class="ic" title="Baixar" aria-label="Baixar" href="/media/${encodeURI(c.id)}?tipo=principal" download>${icone.down}</a>`:''}</div>
       <h3>${esc(titulo(c))}</h3><p>${esc((c.streamer||'').replace(/ \(.*\)$/,''))}</p></article>`}).join('')}</div>`
     :'<div class="vazio">Nenhum corte esperando. Com o modo ao vivo ligado, eles aparecem aqui sozinhos.</div>';
-  const prontos=cs.filter(c=>c.estado==='pronto').length, d=cs.find(c=>c.id===S.det);
-  $('#view').innerHTML=`<div class="cab"><div><h1>Clipes <span class="pill-l" style="vertical-align:middle">${prontos}</span></h1><p class="sub">Do melhor para o pior pela nota. Clique num corte para assistir e decidir.</p></div></div>${grade}${d?detalheClipe(d):''}`;
+  const prontos=S.clips.filter(c=>c.estado==='pronto').length, d=cs.find(c=>c.id===S.det);
+  const chip=(k,v,n)=>`<button class="chip ${F[k]===v?'on':''}" onclick="S.filtro={...(S.filtro||{}),${k}:(S.filtro||{}).${k}===${JSON.stringify(v).replace(/"/g,"'")}?null:${JSON.stringify(v).replace(/"/g,"'")}};vClipes()">${n}</button>`;
+  $('#view').innerHTML=`<div class="cab"><div><h1>Clipes <span class="pill-l" style="vertical-align:middle">${prontos}</span></h1><p class="sub">Do melhor para o pior pela nota. Clique num corte para assistir e decidir.</p></div></div>
+  <div class="barra-cl"><label class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="busca-cl" placeholder="Encontrar palavras-chave ou momentos" value="${esc(S.busca||'')}" oninput="S.busca=this.value;clearTimeout(S._bt);S._bt=setTimeout(()=>{const f=document.activeElement;f&&f.blur();vClipes();const b=$('#busca-cl');b.focus();b.setSelectionRange(b.value.length,b.value.length)},250)"></label>
+    ${chip('fav',true,'♥ Favoritos')}${chip('prontos',true,'Prontos')}${chip('dur','curto','até 30 s')}${chip('dur','medio','30–60 s')}${chip('dur','longo','60 s+')}
+    <select class="campo ordem" onchange="S.ordem=this.value;vClipes()" aria-label="Ordenar">
+      <option value="nota" ${!S.ordem||S.ordem==='nota'?'selected':''}>Maior nota</option><option value="recente" ${S.ordem==='recente'?'selected':''}>Mais recentes</option><option value="curto" ${S.ordem==='curto'?'selected':''}>Mais curtos</option></select></div>
+  ${grade}${d?detalheClipe(d):''}`;
 }
 async function aprovar(id,versao){
   const c=S.clips.find(x=>x.id===id); const tit=(c&&(c.titulos||[])[0])||titulo(c||{});
@@ -879,6 +926,75 @@ async function descartar(id){
     S.clips=S.clips.filter(x=>x.id!==id);S.det=null;render();return true}catch(e){toast(e.message);return false}
 }
 
+
+/* ---------- Recursos: o que o OpusClip tem × o que o GTA6 Clipper tem (legenda) ---------- */
+// estado: ok = feito e funcionando · parcial = existe mas falta parte · falta = não temos · nao = não vale fazer
+const RECURSOS=[
+ ['Início',[
+  ['Caixa “Obter clipes em 1 clique”','ok','Início: abas Mais assistidos / Minha lista / Links e botão que liga o ao vivo.',''],
+  ['Enviar arquivo do PC / Google Drive','falta','Hoje só lives ao vivo e links.','Dá: cortar um vídeo gravado (arquivo .mp4) usando o mesmo detector de fala.'],
+  ['Projetos de demonstração','nao','O Opus usa para mostrar o produto.','Não faz sentido: o seu clipador já trabalha com lives reais.'],
+  ['Projetos recentes com % e tempo estimado','parcial','Cartões “Gerando vídeo” mostram quantos estão em produção, sem %.','Dá: mostrar a etapa (transcrevendo, legendando, renderizando) de cada corte.'],
+ ]],
+ ['Receitas',[
+  ['Receitas prontas e personalizadas','ok','Criar → Receitas: 4 prontas, salvar e apagar as suas.',''],
+  ['Crie clipes de streams de jogos (facecam em cima, jogo embaixo)','ok','É o modo principal: detecta a câmera e monta câmera + jogo.',''],
+  ['Legendas animadas','ok','6 estilos com prévia real ao passar o mouse; tradução para PT-BR.',''],
+  ['Gancho automático','ok','3 estilos (Divisa, Título amarelo, Caixa), escrito pela IA.',''],
+  ['Reenquadrar (9:16, 1:1, 16:9)','parcial','Só 9:16 (Shorts/TikTok/Reels).','Dá: render em 1:1 e 16:9 com o mesmo plano.'],
+  ['Edição de vídeos com fala / motion graphics','parcial','Zoom no rosto, emojis, chat na tela e aviso de spoiler.','Dá em partes: transições e textos animados simples no ffmpeg.'],
+  ['Limpar gravação (cortar silêncios)','ok','“Limpeza de fala” em Criar → Ajustes.',''],
+  ['Melhorar áudio / Aprimorar para 4K','falta','Grava em até 1080p e não mexe no áudio.','Áudio: dá (filtro de voz do ffmpeg). 4K: não vale, as lives são 1080p.'],
+  ['B-roll com IA','nao','Imagens por cima do que é falado.','Pouco útil em gameplay; precisaria de banco de imagens.'],
+  ['Traduzir e dublar','parcial','Legenda traduzida de 14 línguas para PT-BR.','Dublagem com a voz do streamer: não (voz de terceiros, direitos).'],
+ ]],
+ ['Projeto e cortes',[
+  ['Grade de cortes por nota (0–100)','ok','Clipes: grade do melhor para o pior.',''],
+  ['Buscar palavras-chave ou momentos','ok','Clipes: busca no título, na fala e no streamer.',''],
+  ['Filtros (favoritos, duração) e ordenação','ok','Clipes: ♥ Favoritos, Prontos, até 30 s, 30–60 s, 60 s+ e ordem.',''],
+  ['Curtir / favoritar','ok','♥ no cartão e na janela do corte (fica salvo neste PC).',''],
+  ['Janela do corte com nota por critério (Hook, Fluxo, Valor, Trend)','ok','Nota em letra (A, B…) por Gancho, Engajamento, Valor e Compartilhamento; ↑ ↓ passam de corte.',''],
+  ['Análise de cena (descrição do que aparece)','falta','Mostramos só a fala.','Dá com um modelo de visão no Ollama (mais lento no seu PC).'],
+  ['Prompt “momentos que você quer”','falta','O detector usa chat + volume + fala.','Dá: campo de texto que vira critério para a IA ao escolher os cortes.'],
+  ['Exportar XML (Premiere)','falta','—','Dá: exportar o plano de corte em XML para o Premiere/DaVinci.'],
+  ['Duplicar corte','falta','—','Dá: copiar o corte para editar outra versão.'],
+  ['Editor de vídeo','parcial','Editor: trocar título, legenda e ajustes e refazer o vídeo.','Editor por texto (apagar palavra corta o vídeo): dá, é o próximo grande passo.'],
+  ['AI Producer (editar por chat)','falta','—','Dá em versão simples: pedir em texto (“tira o começo”, “legenda maior”) e a IA ajusta.'],
+ ]],
+ ['Postar',[
+  ['Publicar nas redes','parcial','Postar: copia o texto e abre a página oficial; você publica (regra do projeto).','Publicação automática: não, por regra (Art. II, sempre com aprovação).'],
+  ['Título e descrição gerados','ok','Formato que funcionou no seu canal, com hashtags do streamer.',''],
+  ['Calendário de postagens','falta','—','Dá: calendário com o que foi postado e lembrete de horário.'],
+  ['Análise de dados (views das contas)','falta','No Opus ainda está “em breve”.','Dá: puxar views do seu canal pela chave do YouTube.'],
+  ['Contas sociais conectadas','nao','O Opus posta sozinho.','Por regra o clipador não posta sozinho.'],
+ ]],
+ ['Marca e arquivos',[
+  ['Kit de marca (fontes, cores, logo, intro/outro)','parcial','Visual do canal: cores, fonte e textos; sem intro/outro.','Dá: vinheta de abertura/fechamento.'],
+  ['Lista de palavras censuradas','falta','—','Dá: trocar palavrões na legenda por ***.'],
+  ['Vocabulário da marca (corrigir nomes)','falta','—','Dá: lista “palavra → como escrever” aplicada na legenda (ex.: alanzoka → Alanzoka).'],
+  ['Biblioteca de ativos (mídias)','falta','—','Dá: pasta de imagens/sons para usar nos cortes.'],
+  ['Guardar na nuvem','ok','Sistema → Nuvem (MEGA), sobe os aprovados.',''],
+ ]],
+ ['Só no GTA6 Clipper',[
+  ['Gravar lives ao vivo e cortar sozinho nos picos','ok','O Opus só corta vídeos já prontos.',''],
+  ['Mais assistidos do mundo/Brasil automaticamente','ok','Ao vivo → Mais assistidos.',''],
+  ['Grátis e rodando no seu PC','ok','IA local (Ollama), sem créditos.',''],
+  ['Modo claro e escuro','ok','Botão sol/lua no topo.',''],
+ ]],
+];
+const SELO={ok:['Funciona','ok'],parcial:['Parcial','parcial'],falta:['Ainda não temos','falta'],nao:['Não vale fazer','nao']};
+function vRecursos(){
+  const tot={ok:0,parcial:0,falta:0,nao:0}; RECURSOS.forEach(([,it])=>it.forEach(r=>tot[r[1]]++));
+  $('#view').innerHTML=`<div class="cab"><div><h1>Recursos</h1><p class="sub">Tudo o que o OpusClip tem, comparado com o GTA6 Clipper: o que já foi feito, o que funciona e o que dá para implementar.</p></div></div>
+  <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat lima"><h3>Funcionam</h3><span class="dot">${tot.ok}</span><p>prontos para usar</p></div>
+    <div class="stat"><h3>Parciais</h3><span class="dot">${tot.parcial}</span><p>existem, falta uma parte</p></div>
+    <div class="stat laranja"><h3>Ainda não temos</h3><span class="dot">${tot.falta}</span><p>dá para implementar</p></div>
+    <div class="stat escuro"><h3>Não vale fazer</h3><span class="dot">${tot.nao}</span><p>fora do propósito ou das regras</p></div></div>
+  ${RECURSOS.map(([g,it])=>`<section class="bloco" style="margin-bottom:14px"><div class="t2"><h2>${g}</h2><span class="n">${it.length}</span></div>
+    <table class="rec"><thead><tr><th>Recurso do OpusClip</th><th>Situação</th><th>No GTA6 Clipper</th><th>Dá para implementar?</th></tr></thead><tbody>
+    ${it.map(([n,e,o,i])=>`<tr><td><b>${esc(n)}</b></td><td><span class="selo ${SELO[e][1]}">${SELO[e][0]}</span></td><td>${esc(o)}</td><td>${esc(i||'—')}</td></tr>`).join('')}</tbody></table></section>`).join('')}`;
+}
 /* ---------- Editor ---------- */
 function clipeEditado(){const id=decodeURIComponent((location.hash.split('/')[1]||''));return S.clips.find(c=>c.id===id)}
 function vEditor(){

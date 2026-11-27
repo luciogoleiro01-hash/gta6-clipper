@@ -156,3 +156,12 @@ def test_snapshot_lists_who_is_off(tmp_path: Path) -> None:
     s._status[("twitch", "c")] = ChannelStatus("twitch", "c", "offline", False)
     fora = {f["nome"]: f["motivo"] for f in s.snapshot()["fora_do_ar"]}
     assert fora == {"B": "ao vivo, mas fora de GTA VI", "C": "fora do ar", "D": "ainda não conferido"}
+
+
+def test_panel_has_recursos_legend_and_clip_tools() -> None:
+    """Spec 016/T1604: aba Recursos (Opus × Clipper) e busca/filtros/favoritos na grade de Clipes."""
+    from clipper.review.app import PANEL
+
+    assert 'data-p="recursos"' in PANEL and "const RECURSOS=" in PANEL
+    for k in ("busca-cl", "favoritar(", "irClipe(", "data-tema", "trocarTema()"):
+        assert k in PANEL
