@@ -625,6 +625,13 @@ table.rec td{font-size:13px;vertical-align:top}table.rec td:first-child{width:28
 .dim .b i,.letras div{transition:width .6s var(--ease),transform var(--rapido) var(--ease)}
 @media (prefers-reduced-motion:reduce){#view.entrando>*,.modal,.modal-fundo,.pilula.ligado .ponto,.card-cl .estado{animation:none!important}
   #toast{transition:none}}
+
+.modal{grid-template-columns:300px minmax(0,440px) 200px}
+.modal .info{max-height:calc(100vh - 90px);overflow:auto;padding-right:6px}
+.analise-m .nota{margin:12px 0}.analise-m .anel.g{width:84px;height:84px;flex-basis:84px}.analise-m .anel.g b{width:70px;height:70px;font-size:30px}
+.analise-m .motivos{list-style:none;padding:0;margin:12px 0;display:flex;flex-wrap:wrap;gap:6px}
+.analise-m .motivos li{background:var(--painel2);border-radius:99px;padding:5px 10px;font-size:12px;color:var(--suave)}
+.analise-m h4{font-size:14px}
 </style>
 </head>
 <body>
@@ -957,7 +964,7 @@ function vAoVivo(){
           :`<div class="medidor" title="Nota agora e o limite para cortar"><i style="width:${pct}%"></i><s style="left:${lim}%"></s></div>
             <div class="leg"><span>Nota agora ${(l.nota||0).toFixed(2)}</span><span>Corta em ${(l.limiar||0.4).toFixed(2)}</span></div>`}
         ${l.erro?`<p class="dica ruim-txt">${esc(l.erro)}</p>`:''}
-        <div class="rod"><span><a href="${esc(l.url)}" target="_blank" rel="noopener">Abrir a live</a></span>
+        <div class="rod"><span><a href="${esc(l.url)}" target="gta6_externo" rel="noopener">Abrir a live</a></span>
           <button class="btn btn-pri btn-peq" onclick="cortar(${l.indice})">Cortar agora</button></div></article>`}).join('')}</div>`
     :(ligado?'<div class="vazio">Ninguém gravando ainda.</div>':'');
   $('#view').innerHTML=`<div class="cab"><div><h1>Ao vivo</h1><p class="sub">Grava as lives e corta sozinho quando o chat e o volume explodem.</p></div></div>
@@ -994,11 +1001,10 @@ function detalheClipe(c){
     <div class="vid">${pronto?`<video disablepictureinpicture controlslist="nodownload noplaybackrate" src="/media/${encodeURI(c.id)}?tipo=principal&r=${c.render_s||0}" controls autoplay preload="auto" poster="/thumb/${encodeURI(c.id)}?r=${c.render_s||0}"></video>`
       :`<div class="gerando" style="background-image:url('/thumb/${encodeURI(c.id)}')"><b>${c.estado==='erro'?'O vídeo falhou':'Gerando vídeo…'}</b></div>`}</div>
     <div class="info">
-      ${n!=null?`<div class="placar"><span class="dot">${n}</span><span>/100</span></div>
-        <div class="letras">${Object.keys(NOMES).filter(k=>notas[k]!=null).map(k=>`<div><b>${letra(notas[k])}</b><span>${NOMES[k]}</span></div>`).join('')}</div>`:''}
-      <h3>${esc(titulo(c))}</h3>
-      <p class="meta">${esc(c.streamer)}${c.inicio_ms?` · ${hora(c.inicio_ms)}`:''} · ${mmss(duracao(c))}${cur.tipo_gancho?' · gancho de '+esc(cur.tipo_gancho):''}</p>
-      ${c.transcricao?`<blockquote class="fala">“${esc(c.transcricao)}”</blockquote>`:''}
+      <h3 style="margin-top:4px">${esc(titulo(c))}</h3>
+      <p class="meta">${esc(c.streamer)}${c.inicio_ms?` · ${hora(c.inicio_ms)}`:''} · ${mmss(duracao(c))}</p>
+      ${n!=null?`<div class="letras">${Object.keys(NOMES).filter(k=>notas[k]!=null).map(k=>`<div><b>${letra(notas[k])}</b><span>${NOMES[k]}</span></div>`).join('')}</div>`:''}
+      <div class="analise-m">${edAnalise(c)}</div>
       ${c.estado==='erro'?`<p class="dica ruim-txt">${esc(c.erro||'')}</p>`:''}
     </div>
     <div class="acoes-m">
@@ -1188,7 +1194,7 @@ function edAnalise(c){
       <a href="/capa/${encodeURI(c.id)}?rede=youtube&r=${c.render_s||0}" download><img src="/capa/${encodeURI(c.id)}?rede=youtube&r=${c.render_s||0}" alt="Capa do YouTube"><span>YouTube</span></a>
       <a href="/capa/${encodeURI(c.id)}?rede=tiktok&r=${c.render_s||0}" download><img class="vert" src="/capa/${encodeURI(c.id)}?rede=tiktok&r=${c.render_s||0}" alt="Capa do TikTok"><span>TikTok</span></a></div>
       <p class="dica" style="margin:6px 0 14px">Clique numa capa para baixar. O texto da capa muda em Ajustes.</p>`:''}
-    ${c.transcricao?`<h4 style="margin:0 0 6px">Transcrição</h4><p style="margin:0;color:#DCD7F5;line-height:1.6">${esc(c.transcricao)}</p>`:''}`;
+    ${c.transcricao?`<h4 style="margin:0 0 6px">Transcrição</h4><p style="margin:0;color:var(--texto);line-height:1.6">${esc(c.transcricao)}</p>`:''}`;
 }
 function linhaLeg(a,b,txt){
   return `<div class="lr"><button class="tm" onclick="irPara(this)" title="Ir para este momento">${seg(a)}</button>
@@ -1297,7 +1303,7 @@ async function vPostar(){
         ${r==='youtube'?`<button class="btn btn-peq" onclick="copiar('${esc(c.id)}','${r}','descricao')">Copiar descrição</button>`:''}
         ${(c.capas||{})[r]?`<a class="btn btn-peq" href="/capa/${encodeURI(c.id)}?rede=${r}" download>Baixar capa</a>`:''}
       </div>
-      ${p?`<p class="dica" style="margin:0">${p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">Ver o post</a> · `:''}<button class="link" style="margin:0" onclick="marcarPost('${esc(c.id)}','${r}',true)">Desmarcar</button></p>`
+      ${p?`<p class="dica" style="margin:0">${p.link?`<a href="${esc(p.link)}" target="gta6_externo" rel="noopener">Ver o post</a> · `:''}<button class="link" style="margin:0" onclick="marcarPost('${esc(c.id)}','${r}',true)">Desmarcar</button></p>`
         :`<div class="lin"><input class="campo" id="link-${r}-${esc(c.id)}" placeholder="Link do post (opcional)" style="flex:1;min-width:140px">
           <button class="btn btn-ok btn-peq" onclick="marcarPost('${esc(c.id)}','${r}')">Marcar como postado</button></div>`}
     </div>`};
@@ -1326,9 +1332,9 @@ async function copiar(id,rede,k){const t=lerTextos(id,rede)[k];if(await copiarTe
 async function abrirEnvio(id,rede){
   const t=lerTextos(id,rede), principal=rede==='youtube'?t.titulo:t.legenda;
   const copiou=await copiarTexto(principal);
-  const janela=window.open('about:blank','_blank');
+  const janela=window.open('about:blank','gta6_externo');
   try{const r=await post(`/api/clips/${encodeURI(id)}/preparar-postagem`,{rede,textos:t});
-    if(janela) janela.location=r.url; else window.open(r.url,'_blank');
+    if(janela){janela.location=r.url;janela.focus()} else window.open(r.url,'gta6_externo');
     toast((copiou?(rede==='youtube'?'Título copiado. ':'Legenda copiada. '):'')+(r.mostrou_arquivo?'O vídeo está na pasta que abriu.':'Vídeo: '+r.arquivo));
   }catch(e){if(janela)janela.close();toast(e.message)}
 }
@@ -1476,7 +1482,7 @@ function blocoAcesso(){
     <button class="btn" style="white-space:nowrap" onclick="salvarSenha()">Salvar senha</button></div></div></div>`;
   let tun;
   if(t.estado==='instalando'||t.estado==='ligando') tun=`<p>${esc(t.msg||'Ligando…')}</p>`;
-  else if(t.ligado) tun=`<div class="url-site"><span class="ponto" style="background:var(--lima2)"></span><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.url)}</a>
+  else if(t.ligado) tun=`<div class="url-site"><span class="ponto" style="background:var(--lima2)"></span><a href="${esc(t.url)}" target="gta6_externo" rel="noopener">${esc(t.url)}</a>
       <button class="btn btn-peq" onclick="navigator.clipboard.writeText('${esc(t.url)}').then(()=>toast('Endereço copiado'))">Copiar</button>
       <button class="btn btn-perigo btn-peq" onclick="desligarSite()">Desligar</button></div>
     <p class="dica">Abra esse endereço no celular e entre com a senha. Ele muda cada vez que o programa é aberto de novo.</p>`;
