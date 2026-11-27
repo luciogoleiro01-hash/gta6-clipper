@@ -14,8 +14,8 @@ import threading
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from clipper import posting
@@ -29,6 +29,10 @@ from clipper.postprocess.job import (
     variant_path,
     write_meta,
 )
+
+
+class Senha(BaseModel):
+    senha: str
 
 
 class NuvemLogin(BaseModel):
@@ -119,6 +123,29 @@ class PostDone(BaseModel):
     desfazer: bool = False
 
 
+LOGIN_HTML = """<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Entrar · GTA6 Clipper</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.4 Inter,system-ui,sans-serif;color:#121212;
+ background:#EEEEE9 radial-gradient(circle,#D6D6CE 1px,transparent 1.2px) 0 0/22px 22px}
+.c{box-sizing:border-box;background:#fff;border-radius:28px;padding:30px;width:min(380px,92vw);box-shadow:0 20px 50px -25px rgba(0,0,0,.35)}
+.l{width:44px;height:44px;border-radius:12px;background:#121212;color:#D4F53C;display:grid;place-items:center;font-weight:800}
+h1{font-size:24px;margin:16px 0 4px;letter-spacing:-.02em}p{color:#62625C;margin:0 0 18px;font-size:14px}
+input{width:100%;box-sizing:border-box;border:1px solid #DADAD2;border-radius:14px;padding:12px 14px;font:inherit}
+input:focus{outline:none;border-color:#7FB800;box-shadow:0 0 0 3px rgba(196,236,40,.35)}
+button{margin-top:12px;width:100%;border:0;border-radius:99px;padding:12px;font:600 15px Inter,sans-serif;background:#D4F53C}
+.e{color:#C0392B;font-size:13px;min-height:18px;margin-top:10px}
+</style></head><body><form class="c" onsubmit="entrar(event)"><div class="l">▶</div><h1>GTA6 Clipper</h1>
+<p>Entre com a senha que você definiu no PC.</p><label for="s" style="font-size:13px;font-weight:600">Senha</label>
+<input id="s" type="password" autocomplete="current-password" autofocus required><button>Entrar</button><div class="e" id="e"></div></form>
+<script>async function entrar(ev){ev.preventDefault();const e=document.getElementById('e');e.textContent='';
+const r=await fetch('/api/entrar',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({senha:document.getElementById('s').value})});
+if(r.ok){location.href='/'}else{const d=await r.json().catch(()=>({}));e.textContent=d.detail||'Não deu para entrar.'}}</script>
+</body></html>"""
+
+
 def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
     data_dir = data_dir.resolve()
     clips_dir = data_dir / "clipes"
@@ -127,6 +154,81 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
 
     cloud = Cloud(data_dir)                 # spec 012: aprovados no MEGA do operador
     app = FastAPI(title="GTA6 Clipper — revisão")
+    from clipper.remote import COOKIE, SESSAO_S, Access, Tunnel, is_remote
+
+    access = Access(data_dir)               # spec 017: o painel como site, com senha para quem vem de fora
+    tunnel = Tunnel(data_dir)
+    app.state.access, app.state.tunnel = access, tunnel
+    LIVRES = {"/entrar", "/api/entrar", "/favicon.ico"}
+
+    @app.middleware("http")
+    async def _login_de_fora(request: Request, call_next):  # noqa: ANN202
+        if is_remote(request.headers) and request.url.path not in LIVRES \
+                and not access.valid(request.cookies.get(COOKIE)):
+            if request.url.path.startswith(("/api/", "/media/", "/thumb/")):
+                return JSONResponse({"detail": "entre com a senha"}, status_code=401)
+            return RedirectResponse("/entrar", status_code=303)
+        return await call_next(request)
+
+    @app.get("/entrar", response_class=HTMLResponse)
+    def login_page() -> str:
+        return LOGIN_HTML
+
+    @app.post("/api/entrar")
+    def do_login(body: Senha, request: Request) -> JSONResponse:
+        if not access.has_password():
+            raise HTTPException(403, "defina uma senha no PC, em Sistema → Acesso pela internet")
+        ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+        if access.locked(ip):
+            raise HTTPException(429, "muitas tentativas erradas; espere 5 minutos")
+        if not access.login(body.senha, ip):
+            raise HTTPException(401, "senha errada")
+        r = JSONResponse({"ok": True})
+        r.set_cookie(COOKIE, access.new_session(), max_age=SESSAO_S, httponly=True, secure=True, samesite="lax")
+        return r
+
+    @app.post("/api/sair-conta")
+    def do_logout() -> JSONResponse:
+        r = JSONResponse({"ok": True})
+        r.delete_cookie(COOKIE)
+        return r
+
+    @app.get("/api/painel/acesso")
+    def access_status(request: Request) -> dict:
+        return {"senha_definida": access.has_password(), "remoto": is_remote(request.headers),
+                **access.options(), "tunel": tunnel.status()}
+
+    @app.put("/api/painel/acesso/senha")
+    def access_password(body: Senha, request: Request) -> dict:
+        if is_remote(request.headers):
+            raise HTTPException(403, "a senha só pode ser trocada no próprio PC")
+        try:
+            access.set_password(body.senha)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"ok": True}
+
+    @app.post("/api/painel/acesso/ligar", status_code=202)
+    def access_on(request: Request) -> dict:
+        if is_remote(request.headers):
+            raise HTTPException(403, "ligue o túnel no próprio PC")
+        if not access.has_password():
+            raise HTTPException(409, "defina a senha antes de abrir o painel na internet")
+        access.set_auto(True)
+        tunnel.start_background(request.url.port or 8787)
+        return {"ok": True}
+
+    @app.post("/api/painel/acesso/desligar")
+    def access_off(request: Request) -> dict:
+        if is_remote(request.headers):
+            raise HTTPException(403, "desligue o túnel no próprio PC")
+        access.set_auto(False)
+        tunnel.stop()
+        return tunnel.status()
+
+    @app.on_event("shutdown")
+    def _stop_tunnel() -> None:
+        tunnel.stop()
 
     @app.on_event("startup")
     async def _quiet_windows_resets() -> None:
@@ -636,7 +738,9 @@ def create_app(data_dir: Path, panel: bool = True) -> FastAPI:
         return {"ok": True}
 
     @app.post("/api/painel/sair")
-    def quit_app() -> dict:
+    def quit_app(request: Request) -> dict:
+        if is_remote(request.headers):
+            raise HTTPException(403, "pelo site não dá para fechar o programa; feche no PC")
         server = getattr(app.state, "server", None)
         if server is None:
             raise HTTPException(409, "aberto pelo .bat: feche a janela preta para desligar")

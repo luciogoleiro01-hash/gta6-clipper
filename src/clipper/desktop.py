@@ -138,6 +138,8 @@ def run(porta: int = PORTA, data_dir: str = "data") -> None:
             break
         time.sleep(0.25)
 
+    if app.state.access.options()["auto"] and app.state.access.has_password():
+        app.state.tunnel.start_background(porta)      # spec 017: o site volta a ficar no ar junto com o programa
     win = open_window(browser, url, profile)
     while t.is_alive() and not server.should_exit:
         if win is not None and win.poll() is not None:

@@ -497,6 +497,32 @@ table.rec td{font-size:13px;vertical-align:top}table.rec td:first-child{width:28
 ::-webkit-scrollbar-thumb{background:var(--linha2);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-thumb:hover{background:var(--fraco);background-clip:padding-box;border:2px solid transparent}
 ::-webkit-scrollbar-button,::-webkit-scrollbar-corner{display:none;background:transparent}
+
+.url-site{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--fundo2);border:1px solid var(--linha);border-radius:16px;padding:10px 12px}
+.url-site a{font-weight:600;color:var(--texto);word-break:break-all;flex:1;min-width:200px}
+/* ===== celular (spec 017): menu vira barra embaixo, telas em uma coluna ===== */
+@media (max-width:760px){
+  body{grid-template-columns:1fr;overflow:auto}
+  .lateral{position:fixed;left:10px;right:10px;bottom:10px;z-index:40;flex-direction:row;padding:6px;border:0;border-radius:99px;
+    background:#121212;box-shadow:0 12px 30px -10px rgba(0,0,0,.5);height:auto}
+  .lateral .marca,.lateral .rodape-nav,.secao-nav{display:none}
+  .nav{flex-direction:row;overflow-x:auto;gap:2px;width:100%;scrollbar-width:none}
+  .nav a{flex:0 0 auto;padding:10px 12px;color:#B5B5AD}
+  .nav a .txt{display:none}.nav a.on .txt{display:inline}
+  .nav a.on{background:var(--lima);color:#121212}.nav a.on svg{color:#121212}
+  .area{min-height:100vh}.conteudo{padding:16px 14px 110px;overflow:visible}
+  .topo{padding:10px 14px}.cab{flex-wrap:wrap}
+  .grade,.duas,.criar,.editor,.modal{grid-template-columns:1fr!important}
+  .c8,.c4,.c6,.c12{grid-column:span 12}
+  .stats{grid-template-columns:1fr 1fr!important}.stat .dot{font-size:46px}
+  .hero{margin:18px 0}.hero .abas{flex-wrap:wrap}.hero .caixa{flex-wrap:wrap}.hero .caixa .btn-pri{width:100%}
+  .saud{font-size:26px}.saud em{font-size:30px}
+  .grade-cl{grid-template-columns:repeat(2,1fr);gap:12px}
+  .busca{min-width:0;max-width:none;flex-basis:100%}
+  .modal{padding:14px;border-radius:22px}.modal .vid{width:100%}.acoes-m{padding-top:0}
+  .clipe{grid-template-columns:1fr}.controle{grid-template-columns:1fr}
+  table.rec td:nth-child(3),table.rec th:nth-child(3){display:none}
+}
 </style>
 </head>
 <body>
@@ -1337,12 +1363,40 @@ async function desconectarNuvem(){
   if(!confirm('Desconectar o MEGA? Os cortes que já subiram continuam lá; os próximos não sobem mais.')) return;
   try{S.nuvem=await post('/api/painel/nuvem/desconectar');$('#nuvem').innerHTML=blocoNuvem()}catch(e){toast(e.message)}
 }
+
+/* ---------- Acesso pela internet (spec 017) ---------- */
+function blocoAcesso(){
+  const a=S.acesso||{}, t=a.tunel||{};
+  const cab='<h2>Acesso pela internet</h2><p class="dica" style="margin:-6px 0 12px">Abra o painel como um site, do celular ou de outro computador. O trabalho continua aqui neste PC, então ele precisa ficar ligado.</p>';
+  if(a.remoto) return cab+`<p>Você está usando pelo site. Senha, túnel e fechar o programa só mudam no próprio PC.</p><button class="btn btn-peq" onclick="sairConta()">Sair da conta neste aparelho</button>`;
+  const senha=`<div class="form" style="max-width:520px;margin-top:6px"><div><label class="rot" for="ac-senha">${a.senha_definida?'Trocar a senha':'Crie uma senha para entrar pelo site'}</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="campo" style="flex:1;min-width:220px" id="ac-senha" type="password" autocomplete="new-password" placeholder="Pelo menos 8 caracteres">
+    <button class="btn" style="white-space:nowrap" onclick="salvarSenha()">Salvar senha</button></div></div></div>`;
+  let tun;
+  if(t.estado==='instalando'||t.estado==='ligando') tun=`<p>${esc(t.msg||'Ligando…')}</p>`;
+  else if(t.ligado) tun=`<div class="url-site"><span class="ponto" style="background:var(--lima2)"></span><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.url)}</a>
+      <button class="btn btn-peq" onclick="navigator.clipboard.writeText('${esc(t.url)}').then(()=>toast('Endereço copiado'))">Copiar</button>
+      <button class="btn btn-perigo btn-peq" onclick="desligarSite()">Desligar</button></div>
+    <p class="dica">Abra esse endereço no celular e entre com a senha. Ele muda cada vez que o programa é aberto de novo.</p>`;
+  else tun=`${t.estado==='erro'?`<div class="aviso" style="border-color:var(--perigo)">${esc(t.msg)}</div>`:''}
+    <button class="btn btn-pri" ${a.senha_definida?'':'disabled'} onclick="ligarSite()">Colocar o painel na internet</button>
+    ${a.senha_definida?'':'<p class="dica">Primeiro crie a senha acima.</p>'}`;
+  return cab+`<p>Senha: <b>${a.senha_definida?'definida':'ainda não definida'}</b></p>${senha}<div style="margin-top:14px">${tun}</div>`;
+}
+async function atualizarAcesso(){try{S.acesso=await api('/api/painel/acesso')}catch(e){return}
+  const box=$('#acesso'); if(!box||pagina()!=='sistema')return;
+  if(!(document.activeElement&&box.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')) box.innerHTML=blocoAcesso();
+  const t=S.acesso.tunel||{}; if(['instalando','ligando'].includes(t.estado)) setTimeout(atualizarAcesso,1500)}
+async function salvarSenha(){const v=$('#ac-senha').value;try{await put('/api/painel/acesso/senha',{senha:v});toast('Senha salva');$('#ac-senha').value='';atualizarAcesso()}catch(e){toast(e.message)}}
+async function ligarSite(){try{await post('/api/painel/acesso/ligar');setTimeout(atualizarAcesso,800)}catch(e){toast(e.message)}}
+async function desligarSite(){try{await post('/api/painel/acesso/desligar');atualizarAcesso()}catch(e){toast(e.message)}}
+async function sairConta(){try{await post('/api/sair-conta')}catch(e){}location.href='/entrar'}
 async function liberarEspaco(){
   if(!confirm('Apagar os vídeos dos cortes que você já descartou? Não dá para desfazer.')) return;
   try{const r=await post('/api/painel/espaco/liberar');toast(`${String(r.liberado_mb).replace('.',',')} MB liberados`);vSistema()}catch(e){toast(e.message)}
 }
 async function vSistema(){
-  try{[S.sistema,S.espaco,S.nuvem]=await Promise.all([api('/api/painel/sistema'),api('/api/painel/espaco'),api('/api/painel/nuvem')])}catch(e){toast(e.message);return}
+  try{[S.sistema,S.espaco,S.nuvem,S.acesso]=await Promise.all([api('/api/painel/sistema'),api('/api/painel/espaco'),api('/api/painel/nuvem'),api('/api/painel/acesso')])}catch(e){toast(e.message);return}
   const s=S.sistema;
   const nomes={TWITCH_CLIENT_ID:'Twitch (ID)',TWITCH_CLIENT_SECRET:'Twitch (segredo)',KICK_CLIENT_ID:'Kick (ID)',KICK_CLIENT_SECRET:'Kick (segredo)',
     YOUTUBE_API_KEY:'YouTube',ANTHROPIC_API_KEY:'Claude (IA paga, opcional)'};
@@ -1360,6 +1414,7 @@ async function vSistema(){
       if(ia.via==='ollama')return `<p class="ok-txt">Usando Ollama no PC (modelo ${esc(ia.ollama_modelo||'?')}). Lives em inglês saem com legenda em português.</p>`;
       return `<p class="ruim-txt">Nenhuma IA ativa: títulos por regras e lives em inglês ficam com legenda em inglês.</p>
         <p class="dica">Grátis: instale o Ollama (ollama.com/download), abra o Prompt de Comando e rode <b>ollama pull qwen2.5:7b</b>. Depois feche e abra o painel.</p>`})()}</section>
+    <section class="secao" id="acesso">${blocoAcesso()}</section>
     <section class="secao" id="nuvem">${blocoNuvem()}</section>
     <section class="secao"><h2>Espaço no PC</h2>${(()=>{const e=S.espaco||{};
       return `<p>Cortes ocupam <b>${String(e.clipes_gb??'–').replace('.',',')} GB</b>. Livre no disco: <b>${String(e.livre_gb??'–').replace('.',',')} GB</b>.</p>
